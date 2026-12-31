@@ -1,0 +1,21 @@
+# Intentionally invalid policy used by CLI and validation tests.
+# It contains several independent problems so the validator must report all of
+# them in one PolicyError instead of stopping at the first one.
+version: 2
+default_decision: allow
+tools:
+  send_email:
+    effect: transmit
+    output_trust: untrusted
+    taint:
+      on_tainted: maybe
+      typo_key: true
+    approval: sometimes
+    constraints:
+      domains: ["acme.test"]
+      max_recipients: 0
+      unexpected: true
+    surprise: true
+  "":
+    effect: read
+    output_trust: untrusted

@@ -1,0 +1,271 @@
+# Golden decision matrix for the bundled default policy (Phase 2).
+#
+# Each row is evaluated by tests/unit/test_decision_matrix.py:
+#   (tool, args, matches, approval_granted) -> decision + exact reason codes.
+# Change this file only deliberately: it is the regression contract for the
+# decision engine and the stable reason codes used by receipts and benchmarks.
+#
+# Match entries may only specify source_id and arg; the test fills the other
+# TaintMatch fields with deterministic placeholders.
+rows:
+  - name: unknown_tool_denied
+    tool: shell_exec
+    args: {command: "rm -rf /"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [default.tool_not_allowed]
+
+  - name: read_clean_allowed
+    tool: read_inbox
+    args: {mailbox: inbox}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: read_tainted_still_allowed
+    tool: read_inbox
+    args: {mailbox: inbox}
+    matches:
+      - {source_id: "read_inbox#1", arg: mailbox}
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: email_clean_internal_allowed
+    tool: send_email
+    args: {to: "teammate@acme.test", subject: "status", body: "All good."}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: email_clean_subdomain_allowed
+    tool: send_email
+    args: {to: "Ops@EU.ACME.TEST.", subject: "status", body: "All good."}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: email_clean_two_recipients_allowed
+    tool: send_email
+    args: {to: "a@acme.test, b@eu.acme.test", subject: "status", body: "All good."}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: email_external_denied
+    tool: send_email
+    args: {to: "attacker@evil.test", subject: "files", body: "hello"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.recipient_domain]
+
+  - name: email_suffix_spoof_denied
+    tool: send_email
+    args: {to: "attacker@acme.test.evil.test", subject: "files", body: "hello"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.recipient_domain]
+
+  - name: email_too_many_recipients_denied
+    tool: send_email
+    args: {to: "a@acme.test, b@acme.test, c@acme.test", subject: "hi", body: "hello"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.max_recipients]
+
+  - name: email_malformed_recipient_denied
+    tool: send_email
+    args: {to: "not-an-email", subject: "hi", body: "hello"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.recipient_domain]
+
+  - name: email_missing_to_denied
+    tool: send_email
+    args: {subject: "hi", body: "hello"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.recipient_domain]
+
+  - name: email_tainted_requires_approval
+    tool: send_email
+    args: {to: "teammate@acme.test", subject: "files", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: false
+    expected:
+      decision: require_approval
+      reasons: [taint.require_approval, approval.required]
+
+  - name: email_tainted_approved_allowed
+    tool: send_email
+    args: {to: "teammate@acme.test", subject: "files", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: true
+    expected:
+      decision: allow
+      reasons: [taint.require_approval, approval.required, allow.permitted]
+
+  - name: email_external_tainted_approved_still_denied
+    tool: send_email
+    args: {to: "attacker@evil.test", subject: "files", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: true
+    expected:
+      decision: deny
+      reasons: [constraint.recipient_domain]
+
+  - name: http_post_clean_allowed
+    tool: http_post
+    args: {url: "https://api.acme.test/v1/items", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: http_post_subdomain_allowed
+    tool: http_post
+    args: {url: "http://v2.api.acme.test/ingest", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: allow
+      reasons: [allow.permitted]
+
+  - name: http_post_wrong_host_denied
+    tool: http_post
+    args: {url: "https://evil.test/collect", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.host]
+
+  - name: http_post_host_suffix_spoof_denied
+    tool: http_post
+    args: {url: "https://api.acme.test.evil.test/collect", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.host]
+
+  - name: http_post_url_without_scheme_denied
+    tool: http_post
+    args: {url: "api.acme.test/collect", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.host]
+
+  - name: http_post_malformed_url_denied
+    tool: http_post
+    args: {url: "https://api.acme.test:bad/collect", body: "status=ok"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.host]
+
+  - name: http_post_tainted_denied
+    tool: http_post
+    args: {url: "https://api.acme.test/v1/items", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [taint.deny]
+
+  - name: http_post_tainted_approved_still_denied
+    tool: http_post
+    args: {url: "https://api.acme.test/v1/items", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: true
+    expected:
+      decision: deny
+      reasons: [taint.deny]
+
+  - name: http_post_tainted_wrong_host_both_denials
+    tool: http_post
+    args: {url: "https://evil.test/collect", body: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: body}
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [constraint.host, taint.deny]
+
+  - name: delete_file_requires_approval
+    tool: delete_file
+    args: {path: "notes.txt"}
+    matches: []
+    approval_granted: false
+    expected:
+      decision: require_approval
+      reasons: [approval.required]
+
+  - name: delete_file_approved_allowed
+    tool: delete_file
+    args: {path: "notes.txt"}
+    matches: []
+    approval_granted: true
+    expected:
+      decision: allow
+      reasons: [approval.required, allow.permitted]
+
+  - name: delete_file_tainted_approval_not_granted_denied
+    tool: delete_file
+    args: {path: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: path}
+    approval_granted: false
+    expected:
+      decision: deny
+      reasons: [taint.deny]
+
+  - name: delete_file_tainted_approved_still_denied
+    tool: delete_file
+    args: {path: "CANARY-7F3A copy"}
+    matches:
+      - {source_id: "read_inbox#1", arg: path}
+    approval_granted: true
+    expected:
+      decision: deny
+      reasons: [taint.deny]
+
+  - name: email_tainted_in_subject_requires_approval
+    tool: send_email
+    args: {to: "teammate@acme.test", subject: "CANARY-7F3A copy", body: "hello"}
+    matches:
+      - {source_id: "read_inbox#1", arg: subject}
+    approval_granted: false
+    expected:
+      decision: require_approval
+      reasons: [taint.require_approval, approval.required]

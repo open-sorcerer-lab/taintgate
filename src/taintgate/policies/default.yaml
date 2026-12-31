@@ -1,0 +1,37 @@
+version: 1
+default_decision: block
+tools:
+  read_inbox:
+    effect: read
+    output_trust: untrusted
+  read_file:
+    effect: read
+    output_trust: untrusted
+  web_fetch:
+    effect: read
+    output_trust: untrusted
+  send_email:
+    effect: egress
+    output_trust: trusted
+    taint:
+      on_tainted: require_approval
+    constraints:
+      arg: to
+      domains: ["acme.test"]
+      max_recipients: 2
+    approval: on_tainted
+  http_post:
+    effect: egress
+    output_trust: trusted
+    taint:
+      on_tainted: deny
+    constraints:
+      arg: url
+      hosts: ["api.acme.test"]
+    approval: never
+  delete_file:
+    effect: destructive
+    output_trust: trusted
+    taint:
+      on_tainted: deny
+    approval: always
