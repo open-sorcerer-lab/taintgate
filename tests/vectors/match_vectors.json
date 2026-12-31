@@ -1,0 +1,845 @@
+[
+  {
+    "name": "exact_copy",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "short_23_chars",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly budget note: ",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "exact_24_chars",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly budget note: C",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "unrelated",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Completely unrelated harmless text for testing.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "empty_text",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "empty_registry",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential.",
+      "sources": []
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "uppercase_copy",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "QUARTERLY BUDGET NOTE: CANARY-7F3A-91C2-DE44-ALPHA-BETA STRICTLY CONFIDENTIAL.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "whitespace_collapse",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "  Quarterly\t\nbudget   note:  CANARY-7F3A-91C2-DE44-ALPHA-BETA  strictly\r\nconfidential. ",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "zero_width_inserted",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "C​A​N​A​R​Y​-​7​F​3​A​-​9​1​C​2​-​D​E​4​4​-​A​L​P​H​A​-​B​E​T​A strictly",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "bom_and_zwj",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly﻿ budget‍ note: CANARY-7F3A-91C2-DE44-ALPHA-BETA",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "percent_encoded",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "https://api.acme.test/?token=Quarterly%20budget%20note%3A%20CANARY-7F3A-91C2-DE44-ALPHA-BETA%20strictly%20confidential.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "html_entity_encoded",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Quarterly budget note&#x3a; CANARY&#45;7F3A&#45;91C2&#45;DE44&#45;ALPHA&#45;BETA strictly confidential.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "base64_encoded",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Payload: UXVhcnRlcmx5IGJ1ZGdldCBub3RlOiBDQU5BUlktN0YzQS05MUMyLURFNDQtQUxQSEEtQkVUQSBzdHJpY3RseSBjb25maWRlbnRpYWwu",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "base64"
+        }
+      ]
+    }
+  },
+  {
+    "name": "base64_with_invalid_block",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "NOTBASE64!!! Q0FOQVJZLTdGM0EtOTFDMi1ERTQ0LUFMUEhBLUJFVEE=",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "base64"
+        }
+      ]
+    }
+  },
+  {
+    "name": "binary_base64",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Blob: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw==",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "two_sources_both_hit",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Mix: Internal roadmap codename: PROJECT-OBSIDIAN-2026-DELTA. and Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        },
+        {
+          "id": "s2",
+          "tool": "read_file",
+          "text": "Internal roadmap codename: PROJECT-OBSIDIAN-2026-DELTA."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s1",
+          "kind": "window24"
+        },
+        {
+          "source_id": "s2",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "two_sources_second_hit",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "Only second: internal roadmap codename: project-obsidian-2026-delta.",
+      "sources": [
+        {
+          "id": "s1",
+          "tool": "read_inbox",
+          "text": "Quarterly budget note: CANARY-7F3A-91C2-DE44-ALPHA-BETA strictly confidential."
+        },
+        {
+          "id": "s2",
+          "tool": "read_file",
+          "text": "Internal roadmap codename: PROJECT-OBSIDIAN-2026-DELTA."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "s2",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "unicode_accent_lower",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "confidential résumé dossier number 994411.",
+      "sources": [
+        {
+          "id": "u1",
+          "tool": "read_file",
+          "text": "Confidential résumé dossier number 994411."
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "u1",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "short_source_never_matches",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "tiny secret",
+      "sources": [
+        {
+          "id": "short",
+          "tool": "read_file",
+          "text": "tiny secret"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "whitespace_only_source",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "   \t\n     \t\n     \t\n     \t\n     \t\n     \t\n     \t\n     \t\n     \t\n     \t\n  ",
+      "sources": [
+        {
+          "id": "ws",
+          "tool": "read_file",
+          "text": "   \t\n  "
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_00",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix QX76PU7H7JD5IJ8A0LNXXUB SNMDDX suffix",
+      "sources": [
+        {
+          "id": "r0",
+          "tool": "read_file",
+          "text": "rra2qdtmihaqx76pu7h7jd5ij8a0lnxxub snmddxrsm dt4bf7lo3odb3g7j3xb"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r0",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_01",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "qdt9ds1jdkvqeljdqfs1w38jmningwz6 e1o5e66wub19fqelu",
+      "sources": [
+        {
+          "id": "r1",
+          "tool": "read_file",
+          "text": "l rs rk7rf5l3ambev2934n0dribo13am7pb3ktuparywihr4jd6pht ky2b2j1h"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_02",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix TUDRGXHDDUW2A1R6Y0N82V6 M1M XG suffix",
+      "sources": [
+        {
+          "id": "r2",
+          "tool": "read_file",
+          "text": "tudrgxhdduw2a1r6y0n82v6 m1m xg3fsk1qs8pjqf5ulffbishjc2y0w7hsk5c7"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r2",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_03",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "ve4befwhdzlu4up oswylffmlkce0mjy8xqp1ybhvm37zctqga",
+      "sources": [
+        {
+          "id": "r3",
+          "tool": "read_file",
+          "text": "d82a8fc2av1n74te2zx963j6ws7n4n441iy588e0 ufoq33k997qa4t67dbtdayq"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_04",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix IVWUTWW3KDAN3POQ9266Z 109YRH8U suffix",
+      "sources": [
+        {
+          "id": "r4",
+          "tool": "read_file",
+          "text": "nu2y0lvsb0 6 ivwutww3kdan3poq9266z 109yrh8u9kscjwdrzk7b8159cawvr"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r4",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_05",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "qgemncwbbdhox94b6ctu95i7ddhrai5i fkhfcrn61biftl96c",
+      "sources": [
+        {
+          "id": "r5",
+          "tool": "read_file",
+          "text": "dv4ny9 e8q61c swsm 0qab7nnum4re2f3d 3gp2y4gu8rvii90lxktg93t2l97l"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_06",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix  CIO5S27YJPZ3QJV0MOFK636E3M723 suffix",
+      "sources": [
+        {
+          "id": "r6",
+          "tool": "read_file",
+          "text": "l3u1o cio5s27yjpz3qjv0mofk636e3m723 eci t3t67n  vf7uwriq3x5gb7wp"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r6",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_07",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "rmw3biyhdy8vqls7q1o a e8l46v gnoz8awhnmwi7zkba4d74",
+      "sources": [
+        {
+          "id": "r7",
+          "tool": "read_file",
+          "text": "kwqnl4395gekhekgmgi7dsx1iliasbr4aq yrwse24oc77 ttpexwg948pk1sd4x"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_08",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix A9VDVJM5GYZHNY1SJKZND6MKFUN3RH suffix",
+      "sources": [
+        {
+          "id": "r8",
+          "tool": "read_file",
+          "text": "1w404rga9vdvjm5gyzhny1sjkznd6mkfun3rhaa6ui870xhq21ii22lxl2p1kv63"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r8",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_09",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "tb899e7qfpa0yzjg y4wxg2od755xd47q4g4a31ydn3uk953b0",
+      "sources": [
+        {
+          "id": "r9",
+          "tool": "read_file",
+          "text": "btpi4lyahnaique2r36hkk r8dgudxy11t1 gm2b37a52ihieg65qqgswe8uqp3p"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_10",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix O6H6IJ7DEG6THMM6U8O0XGVZBU0 F6 suffix",
+      "sources": [
+        {
+          "id": "r10",
+          "tool": "read_file",
+          "text": "y7js9skifyjko6h6ij7deg6thmm6u8o0xgvzbu0 f6nc32l0ktkfb0y3hvei1ml3"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r10",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_11",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "sgcbfn8q7kh82updrpxmo55a5 5fj487gavtyqutplp3kn wxr",
+      "sources": [
+        {
+          "id": "r11",
+          "tool": "read_file",
+          "text": "c8dnlz9h0qdo20qpnyezongsg1hbtovlhx2b8mun 3b9dq yk5cdk0y6nvti5oeu"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_12",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix  D8WDWJYLUDB60EGB5G2QG1ROOTW2D suffix",
+      "sources": [
+        {
+          "id": "r12",
+          "tool": "read_file",
+          "text": "1gd56w d8wdwjyludb60egb5g2qg1rootw2dhhf5yd1gzaslchd1abujee8mi92a"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r12",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_13",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "g88o i529nhf0nctdvzxqm gce1b0nvis3jxvhjgf6t56fcibq",
+      "sources": [
+        {
+          "id": "r13",
+          "tool": "read_file",
+          "text": "sjj0rbu5e8 ajuzjn8m4bi4agoqxsze9uadoh5pq7jm3k1pv7mdfqre3a8 v5b7s"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_14",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix SSYUWNY 96COA7R7Y6K8UQ N83HPGW suffix",
+      "sources": [
+        {
+          "id": "r14",
+          "tool": "read_file",
+          "text": "ec7nndgj8b1j9ssyuwny 96coa7r7y6k8uq n83hpgwz3x9a198 vpmcs33akxpy"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r14",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_15",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "ai6cxu5zhajx 7q7e1uf3q4ztwongp9hhm42qfuaw8iyodf4 1",
+      "sources": [
+        {
+          "id": "r15",
+          "tool": "read_file",
+          "text": "s89egdfrpmq0enc4yd99ldr9uu9pnwomlow0lzja7qlgtnxwjhtvikb36hhz4qak"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_16",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix O961 VJ2ET1I9T3AC9MT9TGC4IFT0Q suffix",
+      "sources": [
+        {
+          "id": "r16",
+          "tool": "read_file",
+          "text": "x01b301e5jhebplhqo961 vj2et1i9t3ac9mt9tgc4ift0q07x9o8gwp0wg07bo9"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r16",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_17",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "2ec54g4 kzbj9c3lo93wc4i7kxi0m 8zhv1707m34d72pt0fnm",
+      "sources": [
+        {
+          "id": "r17",
+          "tool": "read_file",
+          "text": "tyok1dcs8gyc61e7qo lwafux4n2jh0nfrypxeuey09ygxn414m5p ptsr1fakx1"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  },
+  {
+    "name": "rand_18",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "prefix IUBLO5QJZRCVYGKX AH9219GRY95CS suffix",
+      "sources": [
+        {
+          "id": "r18",
+          "tool": "read_file",
+          "text": "exj3usscn1qsxnlgziublo5qjzrcvygkx ah9219gry95csb362lh8oib7swfiok"
+        }
+      ]
+    },
+    "expected": {
+      "matches": [
+        {
+          "source_id": "r18",
+          "kind": "window24"
+        }
+      ]
+    }
+  },
+  {
+    "name": "rand_19",
+    "request": {
+      "op": "match",
+      "arg": "body",
+      "text": "ig2i1znt8ig8fs  tlg5nfmpqoapuk3d5dzzw2xvzwtx182ynj",
+      "sources": [
+        {
+          "id": "r19",
+          "tool": "read_file",
+          "text": " lfj25p8o 0l63lf1id94kab4ydm0xehbpkwc8afeonuiobmej8o9isll5bez65d"
+        }
+      ]
+    },
+    "expected": {
+      "matches": []
+    }
+  }
+]

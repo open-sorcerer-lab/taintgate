@@ -24,6 +24,7 @@ receipts/
 report.html
 bench/results/latest.json
 sandbox/
+kernels/rust/target/
 
 # OS / editors
 .DS_Store

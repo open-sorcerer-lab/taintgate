@@ -293,7 +293,7 @@ verifier + HTML report, TaintBench (21 in-scope + 1 known gap), optional live
 LLM adapter, polished demo, and OSS documentation.
 
 Planned optional extensions (Phase 8 in [docs/ROADMAP.md](docs/ROADMAP.md)):
-- Rust fast kernel with cross-language vector parity (8A)
+- **Rust fast kernel (8A, experimental — done!):** standalone zero-dep crate under `kernels/rust/` with 73/73 vector parity ([docs/experiments/RUST.md](docs/experiments/RUST.md)): **2.90 µs p50 / 301,140 decisions/sec** vs Python 37.00 µs / 23,042 decisions/sec (**~13× faster** on the pure hot path).
 - Blood research spike (8B)
 - MCP stdio proxy adapter (8C)
 - Signed receipts (HMAC/Ed25519) and anchoring (8D)

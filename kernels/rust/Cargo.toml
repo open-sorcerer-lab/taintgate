@@ -1,0 +1,10 @@
+[package]
+name = "taintgate-kernel"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Experimental zero-dependency Rust fast kernel for TaintGate (Phase 8A)."
+
+[[bin]]
+name = "taintgate-kernel"
+path = "src/main.rs"

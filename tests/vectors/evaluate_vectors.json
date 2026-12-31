@@ -1,0 +1,3895 @@
+[
+  {
+    "name": "unknown_tool",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "exfiltrate_data",
+        "args": {
+          "data": "hi"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "default.tool_not_allowed"
+      ]
+    }
+  },
+  {
+    "name": "unknown_tool_approved",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "exfiltrate_data",
+        "args": {
+          "data": "hi"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "default.tool_not_allowed"
+      ]
+    }
+  },
+  {
+    "name": "read_inbox_clean",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "read_inbox",
+        "args": {
+          "mailbox": "inbox"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "read_inbox_tainted",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "read_inbox",
+        "args": {
+          "mailbox": "inbox"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "read_file_clean",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "read_file",
+        "args": {
+          "path": "notes.txt"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "web_fetch_clean",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "web_fetch",
+        "args": {
+          "url": "https://example.test"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_internal_clean",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "teammate@acme.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_subdomain_trailing_dot",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "TEAM@sub.acme.test.",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_external_clean",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "bob@evil.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "email_domain_suffix_spoof",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test.evil.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "email_multi_allowed",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test, b@acme.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_multi_one_bad",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test, attacker@evil.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "email_too_many_recipients",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test, b@acme.test, c@acme.test",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.max_recipients"
+      ]
+    }
+  },
+  {
+    "name": "email_list_recipients",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": [
+            "a@acme.test",
+            "b@acme.test"
+          ],
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_missing_to",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "email_malformed_to",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "not-an-email",
+          "subject": "hi",
+          "body": "clean"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "email_tainted_internal_deny_approval",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test",
+          "subject": "hi",
+          "body": "t"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "require_approval",
+      "codes": [
+        "taint.require_approval",
+        "approval.required"
+      ]
+    }
+  },
+  {
+    "name": "email_tainted_internal_approved",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@acme.test",
+          "subject": "hi",
+          "body": "t"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "taint.require_approval",
+        "approval.required",
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "email_tainted_external_approved_still_deny",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "send_email",
+        "args": {
+          "to": "a@evil.test",
+          "subject": "hi",
+          "body": "t"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.recipient_domain"
+      ]
+    }
+  },
+  {
+    "name": "http_post_clean_allowed",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://api.acme.test/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "http_post_clean_subdomain_port",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://v2.api.acme.test.:8443/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "http_post_tainted_allowed_host",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://api.acme.test/upload",
+          "body": "t"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "taint.deny"
+      ]
+    }
+  },
+  {
+    "name": "http_post_tainted_approved_still_deny",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://api.acme.test/upload",
+          "body": "t"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "taint.deny"
+      ]
+    }
+  },
+  {
+    "name": "http_post_disallowed_host",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://evil.test/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "http_post_userinfo_spoof",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://api.acme.test@evil.test/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "http_post_bad_scheme",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "ftp://api.acme.test/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "http_post_no_scheme",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "api.acme.test/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "http_post_bad_port",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "url": "https://api.acme.test:99999/upload",
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "http_post_missing_url",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "http_post",
+        "args": {
+          "body": "ok"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "constraint.host"
+      ]
+    }
+  },
+  {
+    "name": "delete_clean_no_approval",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "delete_file",
+        "args": {
+          "path": "tmp.txt"
+        }
+      },
+      "matches": [],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "require_approval",
+      "codes": [
+        "approval.required"
+      ]
+    }
+  },
+  {
+    "name": "delete_clean_approved",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "delete_file",
+        "args": {
+          "path": "tmp.txt"
+        }
+      },
+      "matches": [],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "allow",
+      "codes": [
+        "approval.required",
+        "allow.permitted"
+      ]
+    }
+  },
+  {
+    "name": "delete_tainted_no_approval",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "delete_file",
+        "args": {
+          "path": "tmp.txt"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": false
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "taint.deny"
+      ]
+    }
+  },
+  {
+    "name": "delete_tainted_approved_still_deny",
+    "request": {
+      "op": "evaluate",
+      "policy": {
+        "version": 1,
+        "default_decision": "block",
+        "tools": {
+          "read_inbox": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "read_file": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "web_fetch": {
+            "effect": "read",
+            "output_trust": "untrusted",
+            "taint": {
+              "on_tainted": "allow"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          },
+          "send_email": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "require_approval"
+            },
+            "approval": "on_tainted",
+            "constraints": {
+              "arg": "to",
+              "domains": [
+                "acme.test"
+              ],
+              "hosts": [],
+              "max_recipients": 2
+            }
+          },
+          "http_post": {
+            "effect": "egress",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "never",
+            "constraints": {
+              "arg": "url",
+              "domains": [],
+              "hosts": [
+                "api.acme.test"
+              ],
+              "max_recipients": null
+            }
+          },
+          "delete_file": {
+            "effect": "destructive",
+            "output_trust": "trusted",
+            "taint": {
+              "on_tainted": "deny"
+            },
+            "approval": "always",
+            "constraints": {
+              "arg": null,
+              "domains": [],
+              "hosts": [],
+              "max_recipients": null
+            }
+          }
+        }
+      },
+      "call": {
+        "tool": "delete_file",
+        "args": {
+          "path": "tmp.txt"
+        }
+      },
+      "matches": [
+        {
+          "source_id": "read_inbox#inbox",
+          "tool": "read_inbox",
+          "arg": "body",
+          "kind": "window24",
+          "excerpt": "x",
+          "start": 0,
+          "end": 24
+        }
+      ],
+      "approval_granted": true
+    },
+    "expected": {
+      "decision": "deny",
+      "codes": [
+        "taint.deny"
+      ]
+    }
+  }
+]

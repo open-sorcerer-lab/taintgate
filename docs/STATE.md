@@ -1,9 +1,9 @@
 # TaintGate — STATE
 
-- **Updated:** 2026-12-31 by Phase 7 release session
-- **Current phase:** Release-ready (`v0.1.0`); Phase 8 optional flex only
-- **Phase status:** Phase 7 DONE — **v0.1.0 release-ready**
-- **Last green commit/tag:** `phase-7` / `v0.1.0`
+- **Updated:** 2026-12-31 by Phase 8A session
+- **Current phase:** Release-ready (`v0.1.0`) + experimental **8A** Rust fast kernel done
+- **Phase status:** Phase 8A DONE — `v0.1.0` core untouched
+- **Last green commit/tag:** `phase-8a` (core release: `v0.1.0` / `phase-7`)
 
 ## Phase checklist
 - [x] Phase 0 — Foundations
@@ -14,7 +14,8 @@
 - [x] Phase 5 — TaintBench + normalization upgrades
 - [x] Phase 6 — Live LLM + demo polish
 - [x] Phase 7 — Docs + OSS release (`v0.1.0`)
-- [ ] Phase 8 — Optional flex (Rust kernel, Blood spike, MCP proxy, signed receipts)
+- [x] Phase 8A — Rust fast kernel (experimental, zero deps, 73/73 parity, ~13.1× throughput)
+- [ ] Phase 8B–8D — Optional flex (Blood spike, MCP proxy, signed receipts)
 
 ## Verification commands (last run: all green, including fresh-clone temp install)
 
@@ -56,14 +57,13 @@ Full release verification log: `docs/RELEASE_CHECKLIST.md`.
 
 ## Next steps (optional Phase 8 flex)
 See `docs/ROADMAP.md` → Phase 8 (each independent, off the core path):
-1. **8A** Rust fast kernel + shared parity vectors.
-2. **8B** Blood research spike (`docs/experiments/BLOOD.md`).
-3. **8C** MCP stdio proxy adapter (`taintgate mcp-proxy`).
-4. **8D** Signed receipts (`--receipt-key-file`).
+1. **8B** Blood research spike (`docs/experiments/BLOOD.md`).
+2. **8C** MCP stdio proxy adapter (`taintgate mcp-proxy`).
+3. **8D** Signed receipts (`--receipt-key-file`).
 
 ## Session log
 
-### Phase 0–6 handoffs (summary)
+### Phase 0–7 handoffs (summary)
 - `phase-0`: scaffold, CI, smoke tests.
 - `phase-1` (`72defc7`): `models.py`, `taint.py` (59 tests).
 - `phase-2` (`408508f`): `policy.py`, `policies/default.yaml`, golden matrix (353 tests).
@@ -71,9 +71,9 @@ See `docs/ROADMAP.md` → Phase 8 (each independent, off the core path):
 - `phase-4` (`b5d3016`): `receipt.py`, verifier, HTML report (781 tests, D16).
 - `phase-5` (`8a75b75`): `bench.py`, decoded views v2, host norm v2, 21+1 scenarios, `docs/BENCHMARK.md` (864 tests, D17).
 - `phase-6` (`03d6963`): `agents/llm.py`, `--agent llm --model`, `scripts/demo.ps1`, `docs/DEMO.md` (878 tests, D18).
+- `phase-7` / `v0.1.0` (`47516bb`): final docs, OSS files, fresh-clone verification.
 
-### Last session handoff — 2026-12-31 (Phase 7)
-- Did: finalized `README.md`, `docs/THREAT_MODEL.md`, added `docs/POLICY_SPEC.md`, `docs/SCENARIO_FORMAT.md`, `docs/RELEASE_CHECKLIST.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, updated `pyproject.toml` metadata, ran secret scan (0 matches) and markdown link check, and verified a full fresh-clone install in a temp dir (caught and fixed a `[project.urls]` ordering bug above `dependencies` in `pyproject.toml`, then re-verified green: `INSTALL=0`, `PYTEST=0` 878 passed / 1 skipped, `DEMO=0`, `BENCH=0`, `RUFF=0`, `MYPY=0`).
-- Left green at: tags `phase-7` and `v0.1.0` (commit see `git log -1`).
-- Files touched: `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `pyproject.toml`, `docs/{THREAT_MODEL,POLICY_SPEC,SCENARIO_FORMAT,RELEASE_CHECKLIST,STATE}.md`.
-- Next: project is **release-ready**; only manual GitHub repo publishing steps remain (see `docs/RELEASE_CHECKLIST.md`) or optional Phase 8 flex work.
+### Last session handoff — 2026-12-31 (Phase 8A)
+- Did: built zero-dependency Rust fast kernel under `kernels/rust/` (`json.rs`, `taint.rs`, `policy.rs`, `main.rs`), added `scripts/{export_vectors.py,parity.py,bench_kernel.ps1}`, generated `tests/vectors/{match,evaluate}_vectors.json` (40 + 33 = 73 vectors), added `tests/integration/test_rust_kernel.py` (gated on `TAINTGATE_RUST_KERNEL`), wrote `docs/experiments/RUST.md`, updated `README.md`, `.gitignore` (`kernels/rust/target/`), and recorded **D19**.
+- Verified: `73/73` parity (`scripts/parity.py` exit 0 + pytest parity `2 passed`); 100k-iteration benchmark: Rust **301,140 decisions/sec** (p50 **2.90 µs**, p95 **5.00 µs**) vs Python **23,042 decisions/sec** (p50 **37.00 µs**, p95 **68.60 µs**) — ~13.1× faster. Built with `stable-x86_64-pc-windows-gnu` (default MSVC lacked `link.exe`).
+- Left green at: tag `phase-8a` (commit see `git log -1`). Core `v0.1.0` untouched.
