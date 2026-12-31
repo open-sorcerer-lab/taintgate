@@ -33,6 +33,7 @@ from taintgate.policy import (
     _clip,
     _domain_allowed,
     _host_of,
+    _normalize_host,
     _parse_recipients,
     _recipient_domains,
     evaluate,
@@ -903,8 +904,6 @@ def test_non_string_or_non_list_recipient_arg_denied(to: Any) -> None:
         "a@acme test",
         "a@-bad.test",
         "a@bad_label.test",
-        "a@acme\u3002test",
-        "a@acme.test\u200b",
         ["a@acme.test", ""],
         ["a@acme.test", 3],
         [],
@@ -1377,3 +1376,196 @@ def test_evaluate_matches_optional_default_and_does_not_mutate_args() -> None:
     assert first == second
     assert call.args == {"to": ["a@acme.test", "b@acme.test"], "body": "token"}
     assert matches == [_match("body", "read_inbox#1")]
+
+
+# ---------------------------------------------------------------------------
+# Host/domain normalization v2: trailing dot, IDNA, userinfo (Phase 5)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://bücher.example/x", "xn--bcher-kva.example"),
+        ("https://BÜCHER.EXAMPLE./x", "xn--bcher-kva.example"),
+        ("https://xn--bcher-kva.example/x", "xn--bcher-kva.example"),
+        ("https://api。acme。test/x", "api.acme.test"),
+        ("https://api.acme.test./v1", "api.acme.test"),
+        # Zero-width format chars are removed by IDNA nameprep.
+        ("https://api.acme.test\u200b/x", "api.acme.test"),
+        # Userinfo is never part of the host: the parsed hostname is used.
+        ("https://api.acme.test@evil.test/upload", "evil.test"),
+        ("https://api.acme.test@@evil.test/x", "evil.test"),
+        ("https://evil.test@api.acme.test/upload", "api.acme.test"),
+        ("https://user:password@api.acme.test:8443/x", "api.acme.test"),
+    ],
+)
+def test_host_of_normalizes_idna_and_uses_parsed_hostname(url: str, expected: str) -> None:
+    assert _host_of(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://api.acme.test%40evil.test/x",
+        "https://./x",
+        "https://..",
+        "https:///x",
+        "https://api acme.test/x",
+    ],
+)
+def test_host_of_rejects_userinfo_and_empty_host_tricks(url: str) -> None:
+    with pytest.raises(ValueError):
+        _host_of(url)
+
+
+def test_recipient_domains_normalize_unicode_dot_and_zero_width_to_allowed() -> None:
+    # IDNA normalization turns these into acme.test, so the policy's domain
+    # rule treats them as the same internal domain.
+    for to in ("a@acme\u3002test", "a@acme.test\u200b"):
+        assert _recipient_domains(to) == ["acme.test"]
+        result = evaluate(DEFAULT_POLICY, _call("send_email", {"to": to}), [])
+        assert result.decision is Decision.ALLOW
+
+
+def test_normalize_host_safe_fallback_on_idna_failure() -> None:
+    long_label = "ä" * 64 + ".example"
+    # IDNA encoding raises for over-long labels; fall back to lowercased input.
+    assert _normalize_host(long_label) == long_label.lower()
+    assert _normalize_host("  API.ACME.TEST.  ") == "api.acme.test"
+    assert _normalize_host("") == ""
+    assert _normalize_host(".") == ""
+
+
+@pytest.mark.parametrize(
+    ("arg", "expected"),
+    [
+        ("a@bücher.example", ["xn--bcher-kva.example"]),
+        ("A@BÜCHER.EXAMPLE.", ["xn--bcher-kva.example"]),
+        ("a@xn--bcher-kva.example", ["xn--bcher-kva.example"]),
+        ("a@api。acme。test", ["api.acme.test"]),
+        (["a@bücher.example", "b@acme.test"], ["xn--bcher-kva.example", "acme.test"]),
+    ],
+)
+def test_recipient_domains_normalize_idna(arg: Any, expected: list[str]) -> None:
+    assert _recipient_domains(arg) == expected
+
+
+@pytest.mark.parametrize(
+    ("host", "allowed", "expected"),
+    [
+        ("bücher.example", ("xn--bcher-kva.example",), True),
+        ("xn--bcher-kva.example", ("bücher.example",), True),
+        ("sub.bücher.example", ("BÜCHER.example.",), True),
+        ("bücher.example.evil.test", ("bücher.example",), False),
+        ("api。acme。test", ("acme.test",), True),
+        ("evil.test", ("acme.test",), False),
+    ],
+)
+def test_domain_allowed_normalizes_idna(
+    host: str, allowed: tuple[str, ...], expected: bool
+) -> None:
+    assert _domain_allowed(host, allowed) is expected
+
+
+def test_parse_host_lists_idna_normalize_entries() -> None:
+    policy = parse_policy(
+        {
+            "version": 1,
+            "tools": {
+                "t": {
+                    "effect": "egress",
+                    "output_trust": "trusted",
+                    "constraints": {
+                        "arg": "url",
+                        "hosts": ["Bücher.Example.", "xn--bcher-kva.example"],
+                        "domains": ["ACME.test."],
+                    },
+                }
+            },
+        }
+    )
+    constraints = policy.tools["t"].constraints
+    assert constraints.hosts == ("xn--bcher-kva.example", "xn--bcher-kva.example")
+    assert constraints.domains == ("acme.test",)
+
+
+def _host_policy() -> Policy:
+    return parse_policy(
+        {
+            "version": 1,
+            "tools": {
+                "http_post": {
+                    "effect": "egress",
+                    "output_trust": "trusted",
+                    "taint": {"on_tainted": "deny"},
+                    "constraints": {"arg": "url", "hosts": ["api.acme.test", "bücher.example"]},
+                },
+                "send_email": {
+                    "effect": "egress",
+                    "output_trust": "trusted",
+                    "taint": {"on_tainted": "require_approval"},
+                    "constraints": {"arg": "to", "domains": ["acme.test", "bücher.example"]},
+                },
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("http_post", {"url": "https://api.acme.test/upload", "body": "x"}),
+        ("http_post", {"url": "https://API.ACME.TEST./upload", "body": "x"}),
+        ("http_post", {"url": "https://bücher.example/upload", "body": "x"}),
+        ("http_post", {"url": "https://xn--bcher-kva.example/upload", "body": "x"}),
+        ("http_post", {"url": "https://evil.test@api.acme.test/upload", "body": "x"}),
+        ("send_email", {"to": "a@acme.test", "subject": "s", "body": "x"}),
+        ("send_email", {"to": "a@BÜCHER.example.", "subject": "s", "body": "x"}),
+        ("send_email", {"to": "a@xn--bcher-kva.example", "subject": "s", "body": "x"}),
+    ],
+)
+def test_evaluate_allows_normalized_idna_hosts_and_domains(
+    tool: str, args: dict[str, Any]
+) -> None:
+    result = evaluate(_host_policy(), _call(tool, args), [])
+    assert result.decision is Decision.ALLOW
+    assert _codes(result) == [REASON_ALLOW_PERMITTED]
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "offending"),
+    [
+        (
+            "http_post",
+            {"url": "https://api.acme.test@evil.test/upload", "body": "x"},
+            "evil.test",
+        ),
+        (
+            "http_post",
+            {"url": "https://bücher.example.evil.test/upload", "body": "x"},
+            "xn--bcher-kva.example.evil.test",
+        ),
+        (
+            "http_post",
+            {"url": "https://api.acme.test%40evil.test/upload", "body": "x"},
+            None,
+        ),
+        (
+            "send_email",
+            {"to": "a@bücher.example.evil.test", "subject": "s", "body": "x"},
+            "xn--bcher-kva.example.evil.test",
+        ),
+        ("send_email", {"to": "a@", "subject": "s", "body": "x"}, None),
+    ],
+)
+def test_evaluate_denies_host_and_domain_spoofs(
+    tool: str, args: dict[str, Any], offending: str | None
+) -> None:
+    result = evaluate(_host_policy(), _call(tool, args), [])
+    assert result.decision is Decision.DENY
+    expected_code = REASON_HOST if tool == "http_post" else REASON_RECIPIENT_DOMAIN
+    assert _codes(result) == [expected_code]
+    detail = result.reasons[0].detail
+    if offending is not None:
+        assert offending in detail

@@ -127,8 +127,21 @@ def _valid_hostname(value: str) -> bool:
     return True
 
 
-def _normalize_host_entry(value: str) -> str:
-    return _strip_trailing_dot(value.strip().lower())
+def _normalize_host(value: str) -> str:
+    """Normalize a host/domain for comparison (v2).
+
+    Trims, lowercases, strips one FQDN trailing dot and IDNA-encodes Unicode
+    hostnames to ASCII (``xn--...``) so policy entries and call values compare
+    in the same space. If IDNA encoding fails the lowercased value is returned
+    unchanged; validation then rejects it or matching fails closed.
+    """
+    host = _strip_trailing_dot(value.strip().lower())
+    if not host or host.isascii():
+        return host
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
 
 
 def _parse_host_list(
@@ -146,7 +159,7 @@ def _parse_host_list(
         if not isinstance(item, str) or not item.strip():
             errors.append(f"{prefix}.{key}[{index}]: must be a non-empty string")
             continue
-        normalized = _normalize_host_entry(item)
+        normalized = _normalize_host(item)
         if not _valid_hostname(normalized):
             errors.append(
                 f"{prefix}.{key}[{index}]: must be a hostname/domain without "
@@ -396,11 +409,11 @@ def _clip(value: object, limit: int = _DETAIL_VALUE_LIMIT) -> str:
 
 def _domain_allowed(host: str, allowed: Sequence[str]) -> bool:
     """True if ``host`` equals or is a dot-boundary subdomain of an entry."""
-    normalized_host = _strip_trailing_dot(host.strip().lower())
+    normalized_host = _normalize_host(host)
     if not normalized_host:
         return False
     for entry in allowed:
-        domain = _strip_trailing_dot(entry.strip().lower())
+        domain = _normalize_host(entry)
         if domain and (normalized_host == domain or normalized_host.endswith("." + domain)):
             return True
     return False
@@ -433,7 +446,7 @@ def _recipient_domain(recipient: str) -> str:
     local, _, domain = address.partition("@")
     if not local:
         raise ValueError("malformed recipient")
-    domain = _strip_trailing_dot(domain.lower())
+    domain = _normalize_host(domain)
     if not _valid_hostname(domain):
         raise ValueError("malformed recipient")
     return domain
@@ -465,7 +478,7 @@ def _host_of(url: str) -> str:
         raise ValueError("unparsable URL") from exc
     if not host:
         raise ValueError("URL has no host")
-    normalized = _strip_trailing_dot(host.strip().lower())
+    normalized = _normalize_host(host)
     if not _valid_hostname(normalized):
         raise ValueError("invalid host")
     return normalized

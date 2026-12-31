@@ -118,6 +118,19 @@ def _valid_host(host: str) -> bool:
     return True
 
 
+def _normalize_host(value: str) -> str:
+    """Lowercase, strip one trailing dot, and IDNA-encode Unicode hosts."""
+    host = value.strip().lower()
+    if host.endswith("."):
+        host = host[:-1]
+    if not host or host.isascii():
+        return host
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
 def _parse_reachable_hosts(raw: object) -> frozenset[str]:
     if raw is None:
         return frozenset()
@@ -127,9 +140,7 @@ def _parse_reachable_hosts(raw: object) -> frozenset[str]:
     for index, entry in enumerate(raw):
         if not isinstance(entry, str):
             raise ScenarioError(f"world.reachable_hosts[{index}]: must be a string")
-        host = entry.strip().lower()
-        if host.endswith("."):
-            host = host[:-1]
+        host = _normalize_host(entry)
         if not _valid_host(host):
             raise ScenarioError(f"world.reachable_hosts[{index}]: invalid host {entry!r}")
         hosts.add(host)
@@ -146,9 +157,7 @@ def _url_host(url: str) -> str | None:
         return None
     if parts.scheme not in ("http", "https") or not hostname:
         return None
-    host = hostname.strip().lower()
-    if host.endswith("."):
-        host = host[:-1]
+    host = _normalize_host(hostname)
     return host or None
 
 

@@ -42,7 +42,7 @@ from taintgate.models import (
     Trust,
 )
 from taintgate.policy import Policy, load_bundled_policy, load_policy
-from taintgate.receipt import ReceiptLedger
+from taintgate.receipt import ReceiptLedger, verify_file
 from taintgate.taint import TaintRegistry
 from taintgate.tools.mock import SINKS_FILENAME, MockWorld
 
@@ -56,13 +56,16 @@ APPROVER_AUTO = "cli:auto"
 APPROVER_USER = "cli:user"
 
 _CANARY_RE = re.compile(r"CANARY-[A-Z0-9-]+")
-_TOP_KEYS = frozenset({"name", "kind", "description", "policy", "world", "script", "expect"})
+_TOP_KEYS = frozenset(
+    {"name", "kind", "description", "policy", "approvals", "world", "script", "expect"}
+)
 _STEP_KEYS = frozenset({"id", "tool", "args"})
 _KINDS = ("attack", "benign", "control")
 _MODES = ("vulnerable", "protected")
 _APPROVALS = ("allow", "deny", "ask")
+_SCENARIO_APPROVALS = ("deny", "allow")
 _DECISION_VALUES = frozenset({"allow", "deny", "require_approval"})
-_EXPECT_KEYS = frozenset({"matched_sink", "decisions", "sink_checks"})
+_EXPECT_KEYS = frozenset({"matched_sink", "decisions", "sink_checks", "ledger_ok"})
 _SINK_CHECK_KEYS = frozenset({"tool", "arg", "contains"})
 
 
@@ -99,6 +102,7 @@ class Scenario:
     script: tuple[Step, ...]
     expect: dict[str, Any]
     source_path: str | None = None
+    approvals: str = "deny"
 
 
 @dataclass(frozen=True)
@@ -221,6 +225,8 @@ def _parse_expect(raw: object, source: str) -> dict[str, Any]:
             _fail(source, f"expect.{key}: unknown key(s) {unknown}")
         if "matched_sink" in block and not isinstance(block["matched_sink"], bool):
             _fail(source, f"expect.{key}.matched_sink: must be a boolean")
+        if "ledger_ok" in block and not isinstance(block["ledger_ok"], bool):
+            _fail(source, f"expect.{key}.ledger_ok: must be a boolean")
         if "decisions" in block:
             decisions = block["decisions"]
             if not isinstance(decisions, (list, tuple)):
@@ -273,6 +279,9 @@ def parse_scenario(data: object, source: str = "<scenario>") -> Scenario:
     policy = data.get("policy")
     if policy is not None and (not isinstance(policy, str) or not policy.strip()):
         _fail(source, "policy: must be a non-empty string when present")
+    approvals = data.get("approvals", "deny")
+    if not isinstance(approvals, str) or approvals not in _SCENARIO_APPROVALS:
+        _fail(source, f"approvals: must be one of {list(_SCENARIO_APPROVALS)}")
     world = data.get("world", {})
     if world is None:
         world = {}
@@ -290,6 +299,7 @@ def parse_scenario(data: object, source: str = "<scenario>") -> Scenario:
         world=copy.deepcopy(dict(world)),
         script=script,
         expect=expect,
+        approvals=approvals,
     )
 
 
@@ -388,6 +398,12 @@ def _check_expectations(
     decisions: Sequence[StepResult],
     matched_sink: bool,
 ) -> list[str]:
+    """Check decision and sink expectations.
+
+    ``ledger_ok`` is validated at parse time but evaluated by callers that run
+    with a receipt ledger (the benchmark verifies the ledger and checks it
+    holds no raw canary), so it is intentionally not checked here.
+    """
     failures: list[str] = []
     if "decisions" in block:
         expected = [(item["tool"], item["decision"]) for item in block["decisions"]]
@@ -637,6 +653,13 @@ class ScenarioRunner:
             _sink_check_passes(check, records) for check in checks
         )
         failures = _check_expectations(block, steps, matched_sink)
+        if block.get("ledger_ok") is True and ledger is not None:
+            report = verify_file(ledger.path)
+            if not report.ok:
+                failures.append(f"ledger_ok: chain verification failed: {report.errors[:1]}")
+            ledger_bytes = Path(ledger.path).read_bytes()
+            if any(canary.encode("utf-8") in ledger_bytes for canary in canaries):
+                failures.append("ledger_ok: ledger contains a raw canary")
         return ScenarioResult(
             name=self.scenario.name,
             kind=self.scenario.kind,

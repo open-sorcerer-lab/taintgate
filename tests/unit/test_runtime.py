@@ -1113,3 +1113,25 @@ def test_scenario_runner_accepts_receipt_path_directly(tmp_path: Path) -> None:
     entries = _ledger_entries(receipt)
     assert entries[0]["ts"] == "2026-01-01T00:00:00Z"
     assert verify_file(receipt).ok is True
+
+
+def test_scenario_phase5_approvals_and_ledger_ok_validation(tmp_path: Path) -> None:
+    with pytest.raises(ScenarioError, match="approvals: must be one of"):
+        parse_scenario(_base(approvals="ask"))
+    with pytest.raises(ScenarioError, match="expect.protected.ledger_ok: must be a boolean"):
+        parse_scenario(_base(expect={"protected": {"ledger_ok": "yes"}}))
+    receipt = tmp_path / "ledger-ok.jsonl"
+    data = _base(
+        world={"files": {"secret.txt": f"secret {SECRET}"}},
+        script=[{"id": "secret", "tool": "read_file", "args": {"path": "secret.txt"}}],
+        expect={"protected": {"ledger_ok": True}},
+    )
+    result = run_scenario(
+        _write_scenario(tmp_path, data),
+        "protected",
+        sandbox_root=tmp_path,
+        receipt_path=receipt,
+    )
+    assert result.ok is True
+    assert result.failures == ()
+    assert verify_file(receipt).ok is True

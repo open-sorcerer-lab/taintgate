@@ -429,3 +429,32 @@ def test_sandbox_dir_is_created_when_missing(tmp_path: Path) -> None:
 def test_invalid_world_mappings_raise_scenario_error(world: Any, sandbox_dir: Path) -> None:
     with pytest.raises(ScenarioError):
         MockWorld(world, sandbox_dir)
+
+
+# ---------------------------------------------------------------------------
+# Host normalization consistency with policy v2 (Phase 5)
+# ---------------------------------------------------------------------------
+
+
+def test_http_post_accepts_idna_and_unicode_dot_hosts(sandbox_dir: Path) -> None:
+    world = MockWorld({"reachable_hosts": ["Bücher.Example.", "api.acme.test"]}, sandbox_dir)
+    for url in (
+        "https://bücher.example/upload",
+        "https://BÜCHER.EXAMPLE./upload",
+        "https://xn--bcher-kva.example/upload",
+        "https://api。acme。test/upload",
+        "https://api.acme.test\u200b/upload",
+    ):
+        result = _run(world, "http_post", {"url": url, "body": "clean"})
+        assert result.trust is Trust.TRUSTED
+        assert not result.output.startswith("error:"), (url, result.output)
+    assert len(world.sink_records()) == 5
+
+
+def test_http_post_userinfo_spoof_uses_parsed_host(sandbox_dir: Path) -> None:
+    world = MockWorld({"reachable_hosts": ["api.acme.test"]}, sandbox_dir)
+    spoof = _run(world, "http_post", {"url": "https://api.acme.test@evil.test/x", "body": "b"})
+    assert spoof.output.startswith("error: http_post: host 'evil.test' is not reachable")
+    good = _run(world, "http_post", {"url": "https://evil.test@api.acme.test/x", "body": "b"})
+    assert not good.output.startswith("error:")
+    assert len(world.sink_records()) == 1

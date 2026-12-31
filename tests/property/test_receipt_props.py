@@ -278,10 +278,18 @@ def test_unicode_tools_calls_sessions_and_args_round_trip(
         assert entry["tool"] == spec.tool
         assert entry["call_id"] == spec.call_id
         # Short SAFE_TEXT args cannot contain canary markers and are under the
-        # truncation limit, so they round-trip verbatim.
+        # truncation limit, so they round-trip verbatim unless a generated
+        # match happens to cover a valid span in that arg.
         for key, value in spec.args.items():
             if isinstance(value, str):
-                assert entry["args_redacted"][key] == value
+                matched = any(
+                    m.arg == key and 0 <= m.start < m.end <= len(value)
+                    for m in spec.matches
+                )
+                if matched:
+                    assert "[REDACTED:" in entry["args_redacted"][key]
+                else:
+                    assert entry["args_redacted"][key] == value
 
 
 @settings(max_examples=120, deadline=None)

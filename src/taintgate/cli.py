@@ -13,6 +13,7 @@ from rich.table import Table
 from rich.text import Text
 
 from taintgate import __version__
+from taintgate.bench import DEFAULT_OVERHEAD_N, run_bench
 from taintgate.models import Decision, ReceiptError, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
 from taintgate.receipt import export_report, verify_file
@@ -121,6 +122,46 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="<report.html>",
         required=True,
         help="path of the HTML report to write",
+    )
+
+    bench_parser = sub.add_parser(
+        "bench", help="run TaintBench scenarios and print the metrics table"
+    )
+    bench_parser.add_argument(
+        "--json",
+        metavar="<path>",
+        default=None,
+        help="write machine-readable JSON results to this path",
+    )
+    bench_parser.add_argument(
+        "--filter",
+        metavar="<substr>",
+        default=None,
+        help="only run scenarios whose name contains <substr>",
+    )
+    bench_parser.add_argument(
+        "--save",
+        action="store_true",
+        help="also save JSON results to bench/results/latest.json",
+    )
+    bench_parser.add_argument(
+        "--scenarios",
+        metavar="<dir>",
+        default="scenarios",
+        help="scenario directory (default: scenarios)",
+    )
+    bench_parser.add_argument(
+        "--policy",
+        metavar="<file|default>",
+        default="default",
+        help="policy file or 'default' (default: default)",
+    )
+    bench_parser.add_argument(
+        "--overhead-n",
+        metavar="<n>",
+        type=int,
+        default=DEFAULT_OVERHEAD_N,
+        help=f"overhead benchmark iterations (default: {DEFAULT_OVERHEAD_N})",
     )
     return parser
 
@@ -282,6 +323,35 @@ def _report_command(ledger: str, output: str) -> int:
     return 1
 
 
+def _bench_command(args: argparse.Namespace) -> int:
+    try:
+        report = run_bench(
+            args.scenarios,
+            policy_path=args.policy,
+            overhead_n=args.overhead_n,
+            name_filter=args.filter,
+        )
+    except (PolicyError, ScenarioError, ReceiptError, OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(report.to_markdown(), end="")
+    payload = report.to_json()
+    outputs: list[Path] = []
+    if args.json is not None:
+        outputs.append(Path(args.json))
+    if args.save:
+        outputs.append(Path("bench") / "results" / "latest.json")
+    for target in outputs:
+        try:
+            if target.parent != Path(""):
+                target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(payload, encoding="utf-8", newline="\n")
+        except OSError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    return 0 if report.passed else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code."""
     parser = build_parser()
@@ -299,5 +369,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _verify_command(args.ledger)
     if args.command == "report":
         return _report_command(args.ledger, args.output)
+    if args.command == "bench":
+        return _bench_command(args)
     parser.print_help()
     return 0

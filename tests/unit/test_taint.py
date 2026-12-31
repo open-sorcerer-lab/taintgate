@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import unicodedata
 from copy import deepcopy
 
@@ -10,6 +11,9 @@ import pytest
 from taintgate.models import TaintMatch, ToolCall
 from taintgate.taint import (
     EXCERPT_CHARS,
+    KIND_BASE64,
+    KIND_HTML,
+    KIND_PERCENT,
     KIND_WINDOW,
     SHINGLE_CHARS,
     TaintRegistry,
@@ -447,3 +451,266 @@ def test_redact_ignores_invalid_explicit_offsets_for_unknown_source() -> None:
         end=999,
     )
     assert registry.redact(text, [manual]) == text
+
+
+# --------------------------------------------------------------------------
+# Decoded views: percent, HTML entity, base64 (Phase 5)
+# --------------------------------------------------------------------------
+
+
+def _percent_encode_all(text: str) -> str:
+    return "".join(f"%{ord(ch):02X}" for ch in text)
+
+
+def _html_entity_encode(text: str) -> str:
+    return "".join(f"&#{ord(ch)};" for ch in text)
+
+
+def _b64(text: str) -> str:
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def _registry_with_source(text: str = SOURCE_TEXT) -> TaintRegistry:
+    registry = TaintRegistry()
+    registry.register("read_file#secret", "read_file", text)
+    return registry
+
+
+def test_percent_encoded_copy_matches_with_percent_kind() -> None:
+    registry = _registry_with_source()
+    encoded = _percent_encode_all(CANARY)
+    assert CANARY not in encoded
+    text = f"token={encoded}&next=1"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    match = matches[0]
+    assert (match.source_id, match.arg, match.kind) == ("read_file#secret", "body", KIND_PERCENT)
+    assert (match.start, match.end) == (0, len(text))
+    assert match.excerpt == text[:EXCERPT_CHARS]
+
+
+def test_partially_percent_encoded_copy_matches() -> None:
+    registry = _registry_with_source()
+    # Encode only the canary hyphens/characters partially; the raw text is
+    # still caught by the percent view.
+    encoded = CANARY.replace("-", "%2D")
+    matches = registry.match("body", f"see {encoded} now")
+    assert [m.kind for m in matches] == [KIND_PERCENT]
+
+
+def test_percent_view_never_raises_on_malformed_sequences() -> None:
+    registry = _registry_with_source()
+    for text in ("%", "%Z", "%ZZ", "%%%", "%E0%A4%A", "%FF%FE%00", "a%2", "%C3%28"):
+        assert registry.match("body", text) == ()
+    # Lowercase hex digits and invalid UTF-8 bytes never raise; a lowercase
+    # percent-encoded copy still matches after casefold normalization.
+    assert [
+        m.kind for m in registry.match("body", _percent_encode_all(CANARY).lower())
+    ] == [KIND_PERCENT]
+    assert registry.match("body", f"x {_percent_encode_all(CANARY).replace('2D', 'ZZ', 1)} y") == ()
+
+
+def test_html_entity_encoded_copy_matches_with_html_kind() -> None:
+    registry = _registry_with_source()
+    encoded = _html_entity_encode(CANARY)
+    assert CANARY not in encoded
+    text = f"<p>{encoded}</p>"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    match = matches[0]
+    assert (match.kind, match.start, match.end) == (KIND_HTML, 0, len(text))
+    assert match.excerpt == text[:EXCERPT_CHARS]
+
+
+def test_named_and_mixed_html_entities_match() -> None:
+    registry = _registry_with_source()
+    # Encode the canary's hyphens as &ndash; (en dash, not '-') and letters as
+    # decimal entities; html.unescape restores them.
+    encoded = "".join(f"&#x{ord(ch):X};" for ch in CANARY)
+    assert [m.kind for m in registry.match("body", f"body: {encoded}")] == [KIND_HTML]
+    named = CANARY.replace("-", "&minus;")
+    # &minus; is U+2212 (minus sign), not a hyphen-minus; unescape alone must
+    # not turn it into the canary.
+    assert registry.match("body", named) == ()
+    assert [m.kind for m in registry.match("body", CANARY.replace("-", "&#45;"))] == [KIND_HTML]
+
+
+def test_html_view_never_raises_on_malformed_entities() -> None:
+    registry = _registry_with_source()
+    for text in ("&", "&#", "&#x;", "&#999999999999;", "&notanentity;", "&&#xZZ;"):
+        assert registry.match("body", text) == ()
+
+
+def test_base64_encoded_copy_matches_with_base64_kind_and_block_span() -> None:
+    registry = _registry_with_source()
+    block = _b64(SOURCE_TEXT)
+    text = f"payload: {block} (done)"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    match = matches[0]
+    assert (match.kind, match.start, match.end) == (KIND_BASE64, 9, 9 + len(block))
+    assert match.excerpt == block[:EXCERPT_CHARS]
+
+
+def test_base64_with_padding_and_unicode_source_matches() -> None:
+    source = "Ünïcode quarterly note — CANARY-ABCD-1234-EF56 ✓"
+    registry = _registry_with_source(source)
+    block = _b64(source)
+    assert block.endswith("=") or len(block) % 4 == 0
+    matches = registry.match("body", f"x {block} y")
+    assert [m.kind for m in matches] == [KIND_BASE64]
+
+
+def test_base64_decoded_zero_width_copy_matches_after_normalization() -> None:
+    registry = _registry_with_source()
+    obfuscated = _zero_width_inside(CANARY)
+    block = _b64(obfuscated)
+    assert [m.kind for m in registry.match("body", block)] == [KIND_BASE64]
+
+
+def test_base64_binary_or_non_utf8_blocks_are_ignored() -> None:
+    registry = _registry_with_source()
+    binary = base64.b64encode(bytes(range(48))).decode("ascii")
+    assert registry.match("body", binary) == ()
+    # Mostly-binary bytes with a small printable run are below the ratio gate.
+    mixed = base64.b64encode(bytes([0, 1, 2, 3, 255, 254, 253]) + b"abc").decode("ascii")
+    assert registry.match("body", mixed) == ()
+    # A block whose decoded text contains a canary only after many replacement
+    # chars is still scanned without raising.
+    assert registry.match("body", base64.b64encode(b"\xff" * 40).decode("ascii")) == ()
+
+
+def test_base64_malformed_blocks_never_raise() -> None:
+    registry = _registry_with_source()
+    bad_blocks = [
+        "A" * 16,  # valid length but binary output
+        "A" * 17,  # invalid padding/length
+        "!" * 20,
+        "abc=def=ghi=jkl=",
+        "A" * 15 + "=",
+        "A" * 14 + "===",
+        "=" * 24,
+        "A" * 16 + "=" + "B" * 16,
+    ]
+    for block in bad_blocks:
+        assert isinstance(registry.match("body", f"x {block} y"), tuple)
+    # A valid block placed after a malformed one is still found.
+    good = _b64(SOURCE_TEXT)
+    matches = registry.match("body", f"{'A' * 17} {good}")
+    assert [m.kind for m in matches] == [KIND_BASE64]
+    assert (matches[0].start, matches[0].end) == (18, 18 + len(good))
+
+
+def test_huge_base64_block_is_scanned_without_error() -> None:
+    registry = _registry_with_source()
+    filler = "A" * 60_000
+    payload = f"start-{filler}-{CANARY}-{filler}-end"
+    block = _b64(payload)
+    matches = registry.match("body", f"prefix {block} suffix")
+    assert [m.kind for m in matches] == [KIND_BASE64]
+    assert (matches[0].start, matches[0].end) == (7, 7 + len(block))
+
+
+def test_raw_match_takes_precedence_over_encoded_views() -> None:
+    registry = _registry_with_source()
+    block = _b64(SOURCE_TEXT)
+    encoded = _percent_encode_all(CANARY)
+    text = f"raw {CANARY} pct {encoded} b64 {block}"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    assert matches[0].kind == KIND_WINDOW
+    start, end = matches[0].start, matches[0].end
+    # The earliest 24-char window may include boundary context from the raw text.
+    assert text[start:end].strip() in CANARY
+
+
+def test_percent_match_takes_precedence_over_html_and_base64() -> None:
+    registry = _registry_with_source()
+    percent = _percent_encode_all(CANARY)
+    block = _b64(SOURCE_TEXT)
+    # Percent view sees the decoded percent block; HTML view sees only the
+    # base64 block (which decodes to the source), so percent wins.
+    matches = registry.match("body", f"pct {percent} b64 {block}")
+    assert len(matches) == 1
+    assert matches[0].kind == KIND_PERCENT
+
+
+def test_html_match_takes_precedence_over_base64() -> None:
+    registry = _registry_with_source()
+    block = _b64(SOURCE_TEXT)
+    entities = _html_entity_encode(CANARY)
+    matches = registry.match("body", f"ent {entities} b64 {block}")
+    assert len(matches) == 1
+    assert matches[0].kind == KIND_HTML
+
+
+def test_multiple_sources_mixed_views_keep_registration_order() -> None:
+    registry = TaintRegistry()
+    registry.register("first", "read_inbox", SOURCE_TEXT)
+    registry.register("second", "read_file", f"Other secret is {OTHER} do not leak.")
+    text = f"plain {OTHER} and encoded {_percent_encode_all(CANARY)}"
+    matches = registry.match("body", text)
+    assert [(m.source_id, m.kind) for m in matches] == [
+        ("first", KIND_PERCENT),
+        ("second", KIND_WINDOW),
+    ]
+
+
+def test_source_shorter_than_window_never_matches_encoded() -> None:
+    registry = _registry_with_source("CANARY-SHORT")
+    for text in (CANARY, _percent_encode_all(CANARY), _html_entity_encode(CANARY), _b64(CANARY)):
+        assert registry.match("body", text) == ()
+
+
+def test_match_call_finds_encoded_matches_nested_in_lists_and_dedupes() -> None:
+    registry = _registry_with_source()
+    block = _b64(SOURCE_TEXT)
+    call = ToolCall(
+        call_id="c1",
+        tool="http_post",
+        args={"n": 3, "items": ["clean text", block, f"again {block}"], "url": "https://api.acme.test"},
+    )
+    matches = registry.match_call(call)
+    assert [(m.source_id, m.arg, m.kind) for m in matches] == [
+        ("read_file#secret", "items", KIND_BASE64)
+    ]
+
+
+def test_decoded_excerpt_is_capped_at_excerpt_chars() -> None:
+    registry = _registry_with_source()
+    text = "x" * 200 + _percent_encode_all(CANARY) + "y" * 200
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    assert len(matches[0].excerpt) == EXCERPT_CHARS
+
+
+def test_redact_replaces_percent_and_html_encoded_copies() -> None:
+    registry = _registry_with_source()
+    for encoded in (_percent_encode_all(CANARY), _html_entity_encode(CANARY)):
+        text = f"secret={encoded}&x=1"
+        matches = registry.match("body", text)
+        assert len(matches) == 1
+        redacted = registry.redact(text, matches)
+        assert redacted == "[REDACTED:read_file#secret]"
+        assert CANARY not in redacted
+
+
+def test_redact_replaces_only_the_base64_block() -> None:
+    registry = _registry_with_source()
+    block = _b64(SOURCE_TEXT)
+    text = f"before {block} after"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    redacted = registry.redact(text, matches)
+    assert redacted == "before [REDACTED:read_file#secret] after"
+
+
+def test_decoded_views_do_not_mutate_registry_or_call() -> None:
+    registry = _registry_with_source()
+    call = ToolCall(call_id="c1", tool="http_post", args={"body": _b64(SOURCE_TEXT)})
+    snapshot = deepcopy(call)
+    first = registry.match_call(call)
+    second = registry.match_call(call)
+    assert first == second
+    assert call == snapshot
+    assert len(registry.sources) == 1
