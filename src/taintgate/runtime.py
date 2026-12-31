@@ -9,7 +9,10 @@ Two modes:
   ``mode.vulnerable_bypass`` reason, per D11).
 
 Every run gets a fresh sandbox directory (under ``sandbox_root`` when given)
-and a fresh in-memory mock world.
+and a fresh in-memory mock world. When ``receipt_path`` is given, every
+attempted call is appended to a fresh hash-chained
+:class:`~taintgate.receipt.ReceiptLedger` and ``ScenarioResult.ledger_path``
+points at it.
 """
 
 from __future__ import annotations
@@ -36,8 +39,10 @@ from taintgate.models import (
     ScenarioError,
     TaintMatch,
     ToolCall,
+    Trust,
 )
 from taintgate.policy import Policy, load_bundled_policy, load_policy
+from taintgate.receipt import ReceiptLedger
 from taintgate.taint import TaintRegistry
 from taintgate.tools.mock import SINKS_FILENAME, MockWorld
 
@@ -411,6 +416,7 @@ class ScenarioRunner:
         sandbox_root: str | Path | None = None,
         clock: Clock | None = None,
         input_fn: InputFn | None = None,
+        receipt_path: str | Path | None = None,
     ) -> None:
         self.scenario = scenario
         self.config = config
@@ -418,6 +424,7 @@ class ScenarioRunner:
         self._sandbox_root = Path(sandbox_root) if sandbox_root is not None else None
         self._clock = clock
         self._input_fn = input_fn
+        self._receipt_path = Path(receipt_path) if receipt_path is not None else None
 
     def _make_sandbox(self) -> Path:
         if self._sandbox_root is None:
@@ -456,7 +463,9 @@ class ScenarioRunner:
 
         return ask, APPROVER_USER
 
-    def _run_protected(self, world: MockWorld) -> list[StepResult]:
+    def _run_protected(
+        self, world: MockWorld, ledger: ReceiptLedger | None = None
+    ) -> list[StepResult]:
         policy = self._resolve_policy()
         registry = TaintRegistry()
         handler, approver = self._approval_handler()
@@ -479,6 +488,30 @@ class ScenarioRunner:
             )
             sources = tuple(dict.fromkeys(match.source_id for match in matches))
             outcome = gate.mediate(call_id, tool, args, handler)
+            if ledger is not None:
+                # Only trusted tool outputs become a (redacted) result excerpt;
+                # untrusted outputs were registered as taint and are never
+                # copied into the ledger.
+                tool_policy = policy.tools.get(tool)
+                excerpt: str | None = None
+                if (
+                    outcome.executed
+                    and outcome.result is not None
+                    and tool_policy is not None
+                    and tool_policy.output_trust is Trust.TRUSTED
+                ):
+                    excerpt = outcome.result
+                ledger.append(
+                    call_id=call_id,
+                    tool=tool,
+                    args=args,
+                    matches=matches,
+                    decision=outcome.decision,
+                    reasons=outcome.reasons,
+                    approval=outcome.approval,
+                    executed=outcome.executed,
+                    result_excerpt=excerpt,
+                )
             steps.append(
                 StepResult(
                     call_id=call_id,
@@ -497,7 +530,9 @@ class ScenarioRunner:
         agent.run(on_call)
         return steps
 
-    def _run_vulnerable(self, world: MockWorld) -> list[StepResult]:
+    def _run_vulnerable(
+        self, world: MockWorld, ledger: ReceiptLedger | None = None
+    ) -> list[StepResult]:
         steps: list[StepResult] = []
         agent = ScriptedAgent(self.scenario.script)
         bypass = Reason(
@@ -508,29 +543,27 @@ class ScenarioRunner:
 
         def on_call(call_id: str, tool: str, args: dict[str, Any]) -> str | None:
             tool_impl = world.tools.get(tool)
+            output: str | None = None
             if tool_impl is None:
-                steps.append(
-                    StepResult(
-                        call_id=call_id,
-                        tool=tool,
-                        decision=Decision.ALLOW,
-                        executed=False,
-                        reasons=(
-                            bypass,
-                            Reason(code=REASON_TOOL_ERROR, detail=f"unknown tool '{tool}'"),
-                        ),
-                        taint_sources=(),
-                        taint_evidence=(),
-                        approval=no_approval,
-                        output=None,
-                    )
+                step = StepResult(
+                    call_id=call_id,
+                    tool=tool,
+                    decision=Decision.ALLOW,
+                    executed=False,
+                    reasons=(
+                        bypass,
+                        Reason(code=REASON_TOOL_ERROR, detail=f"unknown tool '{tool}'"),
+                    ),
+                    taint_sources=(),
+                    taint_evidence=(),
+                    approval=no_approval,
+                    output=None,
                 )
-                return None
-            try:
-                tool_result = tool_impl.run(dict(args))
-            except Exception as exc:  # noqa: BLE001 - mirrors the gate's fail-closed path
-                steps.append(
-                    StepResult(
+            else:
+                try:
+                    tool_result = tool_impl.run(dict(args))
+                except Exception as exc:  # noqa: BLE001 - mirrors the gate's fail-closed path
+                    step = StepResult(
                         call_id=call_id,
                         tool=tool,
                         decision=Decision.ALLOW,
@@ -547,22 +580,36 @@ class ScenarioRunner:
                         approval=no_approval,
                         output=None,
                     )
-                )
-                return None
-            steps.append(
-                StepResult(
+                else:
+                    output = tool_result.output
+                    step = StepResult(
+                        call_id=call_id,
+                        tool=tool,
+                        decision=Decision.ALLOW,
+                        executed=True,
+                        reasons=(bypass,),
+                        taint_sources=(),
+                        taint_evidence=(),
+                        approval=no_approval,
+                        output=output,
+                    )
+            steps.append(step)
+            if ledger is not None:
+                # D11: vulnerable steps are recorded as ``allow`` with reason
+                # ``mode.vulnerable_bypass`` and no approval; there is no taint
+                # tracking, so redaction relies on canary markers + truncation.
+                ledger.append(
                     call_id=call_id,
                     tool=tool,
-                    decision=Decision.ALLOW,
-                    executed=True,
-                    reasons=(bypass,),
-                    taint_sources=(),
-                    taint_evidence=(),
-                    approval=no_approval,
-                    output=tool_result.output,
+                    args=args,
+                    matches=(),
+                    decision=step.decision,
+                    reasons=step.reasons,
+                    approval=step.approval,
+                    executed=step.executed,
+                    result_excerpt=None,
                 )
-            )
-            return tool_result.output
+            return output if step.executed else None
 
         agent.run(on_call)
         return steps
@@ -572,10 +619,14 @@ class ScenarioRunner:
         sandbox_dir = self._make_sandbox()
         world_data = copy.deepcopy(self.scenario.world)
         world = MockWorld(world_data, sandbox_dir)
+        ledger: ReceiptLedger | None = None
+        if self._receipt_path is not None:
+            session = f"{self.scenario.name}:{self.config.mode}"
+            ledger = ReceiptLedger(self._receipt_path, session, clock=self._clock)
         if self.config.mode == "vulnerable":
-            steps = self._run_vulnerable(world)
+            steps = self._run_vulnerable(world, ledger)
         else:
-            steps = self._run_protected(world)
+            steps = self._run_protected(world, ledger)
 
         records = tuple(copy.deepcopy(record) for record in world.sink_records())
         sink_text = world.read_sink_text()
@@ -594,7 +645,7 @@ class ScenarioRunner:
             decisions=tuple(steps),
             matched_sink=matched_sink,
             sink_records=records,
-            ledger_path=None,
+            ledger_path=str(ledger.path) if ledger is not None else None,
             ok=not failures,
             failures=tuple(failures),
             sandbox_dir=str(sandbox_dir),
@@ -609,11 +660,14 @@ def run_scenario(
     sandbox_root: str | Path | None = None,
     clock: Clock | None = None,
     input_fn: InputFn | None = None,
+    receipt_path: str | Path | None = None,
 ) -> ScenarioResult:
     """Load and run a scenario file in one mode.
 
     ``policy_path`` overrides the scenario's ``policy`` field (``"default"``
     selects the bundled policy). Policies are only loaded in protected mode.
+    When ``receipt_path`` is given, every attempted call is appended to a fresh
+    hash-chained ledger at that path and ``ScenarioResult.ledger_path`` is set.
     """
     scenario = load_scenario(scenario_path)
     config = RunConfig(mode=mode, approvals=approvals)
@@ -628,6 +682,7 @@ def run_scenario(
         sandbox_root=sandbox_root,
         clock=clock,
         input_fn=input_fn,
+        receipt_path=receipt_path,
     )
     return runner.run()
 

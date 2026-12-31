@@ -24,6 +24,10 @@ class ScenarioError(TaintGateError):
     """Raised when a scenario document is invalid or cannot be executed."""
 
 
+class ReceiptError(TaintGateError):
+    """Raised when a receipt ledger or report cannot be produced."""
+
+
 class Effect(StrEnum):
     """The kind of side effect a tool can have."""
 
@@ -131,6 +135,7 @@ __all__ = [
     "GateOutcome",
     "PolicyError",
     "Reason",
+    "ReceiptError",
     "ScenarioError",
     "TaintGateError",
     "TaintMatch",

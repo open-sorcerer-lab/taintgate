@@ -3,20 +3,25 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
 from taintgate import __version__
-from taintgate.models import Decision, ScenarioError
+from taintgate.models import Decision, ReceiptError, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
-from taintgate.runtime import ScenarioResult, run_scenario
+from taintgate.receipt import export_report, verify_file
+from taintgate.runtime import ScenarioResult, load_scenario, run_scenario
 
 PROG = "taintgate"
 DEFAULT_POLICY_TARGET = "default"
+RECEIPTS_DIR = "receipts"
+_SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
 _DECISION_STYLES: dict[str, str] = {
     "allow": "bold green",
@@ -86,11 +91,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="agent driving the scenario (only 'scripted' in this version)",
     )
     run_parser.add_argument(
+        "--receipt",
+        metavar="<path>",
+        default=None,
+        help="receipt ledger path (default: receipts/<scenario>-<mode>.jsonl)",
+    )
+    run_parser.add_argument(
         "--explain",
         action="store_true",
         help="print reason codes/details, taint sources and redacted excerpts",
     )
+
+    verify_parser = sub.add_parser(
+        "verify", help="verify the hash chain of a receipt ledger"
+    )
+    verify_parser.add_argument(
+        "ledger", metavar="<ledger.jsonl>", help="path to a receipt ledger file"
+    )
+
+    report_parser = sub.add_parser(
+        "report", help="export a self-contained HTML report from a receipt ledger"
+    )
+    report_parser.add_argument(
+        "ledger", metavar="<ledger.jsonl>", help="path to a receipt ledger file"
+    )
+    report_parser.add_argument(
+        "-o",
+        "--output",
+        metavar="<report.html>",
+        required=True,
+        help="path of the HTML report to write",
+    )
     return parser
+
+
+def _default_receipt_path(scenario_name: str, mode: str) -> Path:
+    """Return ``receipts/<safe-scenario-name>-<mode>.jsonl``."""
+    safe = _SAFE_NAME_RE.sub("_", scenario_name).strip("_") or "scenario"
+    return Path(RECEIPTS_DIR) / f"{safe}-{mode}.jsonl"
 
 
 def _validate_policy_command(target: str) -> int:
@@ -177,6 +215,11 @@ def _render_run(console: Console, result: ScenarioResult, *, explain: bool) -> N
         f" ({len(result.sink_records)} sink record(s), sandbox: {result.sandbox_dir})"
     )
     console.print(summary)
+    if result.ledger_path is not None:
+        receipt_line = Text("Receipt: ")
+        receipt_line.append(result.ledger_path)
+        receipt_line.append(f" (verify with: {PROG} verify {result.ledger_path})", style="dim")
+        console.print(receipt_line)
     if result.ok:
         console.print(Text("Expectations: ok", style="green"))
     else:
@@ -187,13 +230,20 @@ def _render_run(console: Console, result: ScenarioResult, *, explain: bool) -> N
 
 def _run_scenario_command(args: argparse.Namespace) -> int:
     try:
+        scenario = load_scenario(args.scenario)
+        receipt_path = (
+            Path(args.receipt)
+            if args.receipt is not None
+            else _default_receipt_path(scenario.name, args.mode)
+        )
         result = run_scenario(
             args.scenario,
             args.mode,
             policy_path=args.policy,
             approvals=args.approvals,
+            receipt_path=receipt_path,
         )
-    except (PolicyError, ScenarioError, OSError) as exc:
+    except (PolicyError, ScenarioError, ReceiptError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     console = Console(highlight=False)
@@ -202,6 +252,34 @@ def _run_scenario_command(args: argparse.Namespace) -> int:
         console = Console(highlight=False, width=120)
     _render_run(console, result, explain=bool(args.explain))
     return 0
+
+
+def _verify_command(ledger: str) -> int:
+    report = verify_file(ledger)
+    if report.ok:
+        noun = "entry" if report.count == 1 else "entries"
+        print(f"chain OK: {report.count} {noun} (head {report.last_hash or '-'})")
+        return 0
+    print(f"chain FAILED: {len(report.errors)} error(s)", file=sys.stderr)
+    for error in report.errors:
+        print(f"  - {error}", file=sys.stderr)
+    return 1
+
+
+def _report_command(ledger: str, output: str) -> int:
+    try:
+        report = export_report(ledger, output)
+    except (ReceiptError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if report.ok:
+        noun = "entry" if report.count == 1 else "entries"
+        print(f"Report: {output} (chain OK, {report.count} {noun})")
+        return 0
+    print(f"Report: {output} (chain FAILED, {len(report.errors)} error(s))")
+    for error in report.errors:
+        print(f"  - {error}", file=sys.stderr)
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -217,5 +295,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _validate_policy_command(args.target)
     if args.command == "run":
         return _run_scenario_command(args)
+    if args.command == "verify":
+        return _verify_command(args.ledger)
+    if args.command == "report":
+        return _report_command(args.ledger, args.output)
     parser.print_help()
     return 0

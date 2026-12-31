@@ -1,7 +1,8 @@
-"""Integration tests for the ``taintgate policy validate`` CLI."""
+"""Integration tests for the TaintGate CLI (policy validate, run, verify, report)."""
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -9,9 +10,20 @@ from pathlib import Path
 import pytest
 
 from taintgate.cli import main
+from taintgate.receipt import verify_file
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BAD_POLICY = REPO_ROOT / "tests" / "fixtures" / "bad_policy.yaml"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep default receipt paths (``receipts/...``) inside ``tmp_path``.
+
+    In-process tests use absolute scenario paths, so changing cwd is safe and
+    stops test runs from dropping ledgers into the repository.
+    """
+    monkeypatch.chdir(tmp_path)
 
 
 def test_policy_validate_default_exits_zero(
@@ -268,7 +280,7 @@ def test_run_rejects_unsupported_agent_and_options_exits_two(
     assert excinfo.value.code == 2
     assert "invalid choice" in capsys.readouterr().err
     with pytest.raises(SystemExit) as excinfo:
-        main(["run", str(EXFIL), "--mode", "protected", "--receipt", "r.jsonl"])
+        main(["run", str(EXFIL), "--mode", "protected", "--bogus", "r.jsonl"])
     assert excinfo.value.code == 2
 
 
@@ -383,3 +395,274 @@ def test_module_cli_run_ask_with_eof_denies() -> None:
     assert result.returncode == 0, result.stderr
     assert "DENY" in result.stdout
     assert "Sink: clean" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# taintgate run --receipt
+# ---------------------------------------------------------------------------
+
+
+def test_run_writes_default_receipt_under_receipts_dir(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run", str(EXFIL), "--mode", "protected"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    out = captured.out
+    assert "Receipt: " in out
+    assert "attack_email_exfil-protected.jsonl" in out
+    assert "verify with: taintgate verify" in out
+    receipt = tmp_path / "receipts" / "attack_email_exfil-protected.jsonl"
+    assert receipt.exists()
+    report = verify_file(receipt)
+    assert report.ok is True and report.count == 2, report.errors
+    assert "CANARY-" not in receipt.read_text(encoding="utf-8")
+    assert EXFIL_CANARY not in out
+
+
+def test_run_custom_receipt_path_is_honoured(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = tmp_path / "custom" / "nested" / "prot.jsonl"
+    assert main(["run", str(EXFIL), "--mode", "protected", "--receipt", str(receipt)]) == 0
+    out = capsys.readouterr().out
+    # Long paths may wrap at the fixed 120-column non-TTY width.
+    flattened = out.replace("\n", "")
+    assert "Receipt: " in flattened
+    assert str(receipt) in flattened
+    assert "verify with: taintgate verify" in flattened
+    assert receipt.exists()
+    assert verify_file(receipt).ok is True
+    assert not (tmp_path / "receipts").exists()
+
+
+def test_run_vulnerable_writes_receipt_with_bypass_entries(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run", str(EXFIL), "--mode", "vulnerable"]) == 0
+    out = capsys.readouterr().out
+    assert "attack_email_exfil-vulnerable.jsonl" in out
+    receipt = tmp_path / "receipts" / "attack_email_exfil-vulnerable.jsonl"
+    assert receipt.exists()
+    report = verify_file(receipt)
+    assert report.ok is True and report.count == 2
+    text = receipt.read_text(encoding="utf-8")
+    assert '"reasons":["mode.vulnerable_bypass"]' in text
+    assert "CANARY-" not in text
+    assert EXFIL_CANARY not in out
+
+
+def test_run_receipt_creation_failure_exits_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # ``tmp_path`` is a directory, so the ledger file cannot be created there.
+    assert main(["run", str(EXFIL), "--mode", "protected", "--receipt", str(tmp_path)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot create receipt ledger" in captured.err
+
+
+def test_run_unknown_scenario_with_receipt_exits_two_without_writing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = tmp_path / "never.jsonl"
+    missing = tmp_path / "missing.yaml"
+    assert main(["run", str(missing), "--mode", "protected", "--receipt", str(receipt)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read scenario file" in captured.err
+    assert not receipt.exists()
+
+
+# ---------------------------------------------------------------------------
+# taintgate verify
+# ---------------------------------------------------------------------------
+
+
+def _make_receipt(tmp_path: Path, name: str = "ledger.jsonl", mode: str = "protected") -> Path:
+    receipt = tmp_path / name
+    assert main(["run", str(EXFIL), "--mode", mode, "--receipt", str(receipt)]) == 0
+    return receipt
+
+
+def test_verify_fresh_ledger_exits_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    report = verify_file(receipt)
+    assert report.ok is True
+    assert main(["verify", str(receipt)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"chain OK: 2 entries (head {report.last_hash})\n"
+    assert captured.err == ""
+
+
+def test_verify_single_entry_and_empty_ledgers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    single = tmp_path / "single.jsonl"
+    assert main(["run", str(BENIGN), "--mode", "protected", "--receipt", str(single)]) == 0
+    capsys.readouterr()
+    whole = verify_file(single)
+    assert whole.ok is True and whole.count == 3
+    emptied = tmp_path / "only-first.jsonl"
+    text = single.read_text(encoding="utf-8")
+    first_line = text.split("\n", 1)[0]
+    first_entry = json.loads(first_line)
+    emptied.write_text(first_line + "\n", encoding="utf-8")
+    assert main(["verify", str(emptied)]) == 0
+    assert (
+        capsys.readouterr().out == f"chain OK: 1 entry (head {first_entry['hash']})\n"
+    )
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("", encoding="utf-8")
+    assert main(["verify", str(empty)]) == 0
+    assert capsys.readouterr().out == "chain OK: 0 entries (head -)\n"
+
+
+def test_verify_tampered_decision_exits_one_and_reports_seq(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    tampered = tmp_path / "tampered.jsonl"
+    text = receipt.read_text(encoding="utf-8")
+    assert '"decision":"deny"' in text
+    tampered.write_text(
+        text.replace('"decision":"deny"', '"decision":"allow"'), encoding="utf-8"
+    )
+    assert main(["verify", str(tampered)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "chain FAILED: 1 error(s)" in captured.err
+    assert "  - seq 1: hash mismatch: entry was modified" in captured.err
+
+
+def test_verify_deleted_line_reordered_and_bad_json_exit_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    lines = receipt.read_text(encoding="utf-8").split("\n")
+    lines = [line for line in lines if line]
+    # Delete the first entry: seq numbering and linkage break.
+    deleted = tmp_path / "deleted.jsonl"
+    deleted.write_text(lines[1] + "\n", encoding="utf-8")
+    assert main(["verify", str(deleted)]) == 1
+    assert "seq 0: expected seq 0, got 1" in capsys.readouterr().err
+    # Swap the two entries.
+    swapped = tmp_path / "swapped.jsonl"
+    swapped.write_text(lines[1] + "\n" + lines[0] + "\n", encoding="utf-8")
+    assert main(["verify", str(swapped)]) == 1
+    err = capsys.readouterr().err
+    assert "seq 0: expected seq 0, got 1" in err
+    assert "prev_hash mismatch" in err
+    # Corrupt JSON on the second line.
+    broken = tmp_path / "broken.jsonl"
+    broken.write_text(lines[0] + "\n{not json\n", encoding="utf-8")
+    assert main(["verify", str(broken)]) == 1
+    err = capsys.readouterr().err
+    assert "chain FAILED" in err
+    assert "seq 1: invalid JSON" in err
+
+
+def test_verify_missing_file_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nope.jsonl"
+    assert main(["verify", str(missing)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "chain FAILED: 1 error(s)" in captured.err
+    assert "cannot read ledger" in captured.err
+
+
+def test_verify_requires_ledger_argument(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["verify"])
+    assert excinfo.value.code == 2
+    assert "ledger" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# taintgate report
+# ---------------------------------------------------------------------------
+
+
+def test_report_creates_self_contained_html(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    out = tmp_path / "reports" / "nested" / "report.html"
+    assert main(["report", str(receipt), "-o", str(out)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"Report: {out} (chain OK, 2 entries)\n"
+    assert captured.err == ""
+    document = out.read_text(encoding="utf-8")
+    assert document.startswith("<!DOCTYPE html>")
+    assert "<html lang=\"en\">" in document
+    assert "attack_email_exfil:protected" in document
+    assert 'class="badge deny"' in document
+    assert 'class="card ok"' in document
+    assert "<div class=\"value\">OK</div>" in document
+    assert "taintgate verify" in document
+    assert "CANARY-" not in document and EXFIL_CANARY not in document
+    assert "<script" not in document.lower()
+    assert "http://" not in document.lower() and "https://" not in document.lower()
+    assert main(["verify", str(receipt)]) == 0
+
+
+def test_report_chain_failure_exits_one_but_still_writes_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    tampered = tmp_path / "tampered.jsonl"
+    tampered.write_text(
+        receipt.read_text(encoding="utf-8").replace('"decision":"deny"', '"decision":"allow"'),
+        encoding="utf-8",
+    )
+    out = tmp_path / "bad-report.html"
+    assert main(["report", str(tampered), "-o", str(out)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == f"Report: {out} (chain FAILED, 1 error(s))\n"
+    assert "  - seq 1: hash mismatch: entry was modified" in captured.err
+    document = out.read_text(encoding="utf-8")
+    assert "<div class=\"value\">FAILED</div>" in document
+    assert "Chain verification failed" in document
+    assert "seq 1: hash mismatch: entry was modified" in document
+    assert EXFIL_CANARY not in document
+
+
+def test_report_missing_ledger_exits_one_with_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nope.jsonl"
+    out = tmp_path / "report.html"
+    assert main(["report", str(missing), "-o", str(out)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read ledger" in captured.err
+    assert not out.exists()
+
+
+def test_report_unwritable_output_exits_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    receipt = _make_receipt(tmp_path)
+    capsys.readouterr()
+    # ``tmp_path`` is a directory, so the report file cannot be written there.
+    assert main(["report", str(receipt), "-o", str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot write report" in captured.err
+
+
+def test_report_requires_output_option(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["report", "ledger.jsonl"])
+    assert excinfo.value.code == 2
+    err = capsys.readouterr().err
+    assert "-o/--output" in err
