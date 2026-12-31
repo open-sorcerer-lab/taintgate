@@ -276,7 +276,7 @@ def test_run_rejects_unsupported_agent_and_options_exits_two(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as excinfo:
-        main(["run", str(EXFIL), "--mode", "protected", "--agent", "llm"])
+        main(["run", str(EXFIL), "--mode", "protected", "--agent", "unknown"])
     assert excinfo.value.code == 2
     assert "invalid choice" in capsys.readouterr().err
     with pytest.raises(SystemExit) as excinfo:

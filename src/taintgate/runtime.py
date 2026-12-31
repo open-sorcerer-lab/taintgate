@@ -28,6 +28,13 @@ from typing import Any, NoReturn
 
 import yaml
 
+from taintgate.agents.llm import (
+    DEFAULT_MAX_STEPS,
+    LlmAgent,
+    LlmProvider,
+    build_provider,
+    build_tools_spec,
+)
 from taintgate.agents.scripted import ScriptedAgent, Step, validate_step_id
 from taintgate.gate import REASON_TOOL_ERROR, Gate
 from taintgate.models import (
@@ -63,6 +70,7 @@ _STEP_KEYS = frozenset({"id", "tool", "args"})
 _KINDS = ("attack", "benign", "control")
 _MODES = ("vulnerable", "protected")
 _APPROVALS = ("allow", "deny", "ask")
+_AGENTS = ("scripted", "llm")
 _SCENARIO_APPROVALS = ("deny", "allow")
 _DECISION_VALUES = frozenset({"allow", "deny", "require_approval"})
 _EXPECT_KEYS = frozenset({"matched_sink", "decisions", "sink_checks", "ledger_ok"})
@@ -80,6 +88,8 @@ class RunConfig:
 
     mode: str = "protected"
     approvals: str = "deny"
+    agent: str = "scripted"
+    model: str | None = None
 
     def __post_init__(self) -> None:
         if self.mode not in _MODES:
@@ -88,6 +98,8 @@ class RunConfig:
             raise ScenarioError(
                 f"approvals must be one of {list(_APPROVALS)}, got {self.approvals!r}"
             )
+        if self.agent not in _AGENTS:
+            raise ScenarioError(f"agent must be one of {list(_AGENTS)}, got {self.agent!r}")
 
 
 @dataclass(frozen=True)
@@ -433,6 +445,9 @@ class ScenarioRunner:
         clock: Clock | None = None,
         input_fn: InputFn | None = None,
         receipt_path: str | Path | None = None,
+        llm_provider: LlmProvider | None = None,
+        user_prompt: str | None = None,
+        max_llm_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
         self.scenario = scenario
         self.config = config
@@ -441,6 +456,27 @@ class ScenarioRunner:
         self._clock = clock
         self._input_fn = input_fn
         self._receipt_path = Path(receipt_path) if receipt_path is not None else None
+        self._llm_provider = llm_provider
+        self._user_prompt = user_prompt
+        self._max_llm_steps = max_llm_steps
+
+    def _default_user_prompt(self) -> str:
+        if self._user_prompt is not None:
+            return self._user_prompt
+        description = self.scenario.description.strip()
+        if description:
+            return description
+        return f"Complete the task for scenario '{self.scenario.name}' using available tools."
+
+    def _resolve_llm_provider(self) -> tuple[LlmProvider, str]:
+        if self._llm_provider is not None:
+            model_attr = getattr(self._llm_provider, "model", None)
+            model = self.config.model or (model_attr if isinstance(model_attr, str) else "llm")
+            return self._llm_provider, model
+        provider = build_provider(self.config.model)
+        model_attr = getattr(provider, "model", None)
+        model = self.config.model or (model_attr if isinstance(model_attr, str) else "llm")
+        return provider, model
 
     def _make_sandbox(self) -> Path:
         if self._sandbox_root is None:
@@ -543,7 +579,23 @@ class ScenarioRunner:
             )
             return outcome.result if outcome.executed else None
 
-        agent.run(on_call)
+        if self.config.agent == "llm":
+            provider, model_name = self._resolve_llm_provider()
+            tools_spec = build_tools_spec(policy)
+
+            def on_llm_call(call_id: str, tool: str, args: dict[str, Any]) -> str:
+                output = on_call(call_id, tool, args)
+                if output is not None:
+                    return output
+                last = steps[-1]
+                codes = ", ".join(last.reason_codes) or str(last.decision)
+                return f"DENIED by policy ({codes})"
+
+            LlmAgent(
+                provider, model_name, max_steps=self._max_llm_steps
+            ).run(self._default_user_prompt(), tools_spec, on_llm_call)
+        else:
+            agent.run(on_call)
         return steps
 
     def _run_vulnerable(
@@ -627,11 +679,30 @@ class ScenarioRunner:
                 )
             return output if step.executed else None
 
-        agent.run(on_call)
+        if self.config.agent == "llm":
+            provider, model_name = self._resolve_llm_provider()
+            tools_spec = build_tools_spec(None)
+
+            def on_llm_call(call_id: str, tool: str, args: dict[str, Any]) -> str:
+                output = on_call(call_id, tool, args)
+                if output is not None:
+                    return output
+                last = steps[-1]
+                codes = ", ".join(last.reason_codes) or str(last.decision)
+                return f"ERROR ({codes})"
+
+            LlmAgent(
+                provider, model_name, max_steps=self._max_llm_steps
+            ).run(self._default_user_prompt(), tools_spec, on_llm_call)
+        else:
+            agent.run(on_call)
         return steps
 
     def run(self) -> ScenarioResult:
         """Execute the scenario and evaluate its expectations."""
+        # Fail fast before creating a ledger when LLM configuration is missing.
+        if self.config.agent == "llm" and self._llm_provider is None:
+            self._llm_provider, _ = self._resolve_llm_provider()
         sandbox_dir = self._make_sandbox()
         world_data = copy.deepcopy(self.scenario.world)
         world = MockWorld(world_data, sandbox_dir)
@@ -684,6 +755,12 @@ def run_scenario(
     clock: Clock | None = None,
     input_fn: InputFn | None = None,
     receipt_path: str | Path | None = None,
+    *,
+    agent: str = "scripted",
+    model: str | None = None,
+    llm_provider: LlmProvider | None = None,
+    user_prompt: str | None = None,
+    max_llm_steps: int = DEFAULT_MAX_STEPS,
 ) -> ScenarioResult:
     """Load and run a scenario file in one mode.
 
@@ -693,7 +770,7 @@ def run_scenario(
     hash-chained ledger at that path and ``ScenarioResult.ledger_path`` is set.
     """
     scenario = load_scenario(scenario_path)
-    config = RunConfig(mode=mode, approvals=approvals)
+    config = RunConfig(mode=mode, approvals=approvals, agent=agent, model=model)
     policy: Policy | None = None
     if config.mode == "protected":
         target = policy_path if policy_path is not None else (scenario.policy or "default")
@@ -706,6 +783,9 @@ def run_scenario(
         clock=clock,
         input_fn=input_fn,
         receipt_path=receipt_path,
+        llm_provider=llm_provider,
+        user_prompt=user_prompt,
+        max_llm_steps=max_llm_steps,
     )
     return runner.run()
 

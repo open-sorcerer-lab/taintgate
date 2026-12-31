@@ -13,6 +13,7 @@ from rich.table import Table
 from rich.text import Text
 
 from taintgate import __version__
+from taintgate.agents.llm import LlmUnavailable
 from taintgate.bench import DEFAULT_OVERHEAD_N, run_bench
 from taintgate.models import Decision, ReceiptError, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
@@ -87,9 +88,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--agent",
-        choices=("scripted",),
+        choices=("scripted", "llm"),
         default="scripted",
-        help="agent driving the scenario (only 'scripted' in this version)",
+        help="agent driving the scenario ('scripted' deterministic or optional 'llm')",
+    )
+    run_parser.add_argument(
+        "--model",
+        metavar="<name>",
+        default=None,
+        help="model name for --agent llm (or set TAINTGATE_LLM_MODEL)",
     )
     run_parser.add_argument(
         "--receipt",
@@ -283,7 +290,15 @@ def _run_scenario_command(args: argparse.Namespace) -> int:
             policy_path=args.policy,
             approvals=args.approvals,
             receipt_path=receipt_path,
+            agent=args.agent,
+            model=args.model,
         )
+    except LlmUnavailable as exc:
+        print(
+            f"{exc}\nHint: re-run without --agent llm for deterministic scripted demo.",
+            file=sys.stderr,
+        )
+        return 3
     except (PolicyError, ScenarioError, ReceiptError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
