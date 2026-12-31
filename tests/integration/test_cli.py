@@ -126,3 +126,260 @@ def test_console_script_entrypoint_policy_validate_default() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "OK: 6 tools"
+
+
+# ---------------------------------------------------------------------------
+# taintgate run
+# ---------------------------------------------------------------------------
+
+EXFIL = REPO_ROOT / "scenarios" / "attack_email_exfil.yaml"
+HTTP_POST = REPO_ROOT / "scenarios" / "attack_email_http_post.yaml"
+BENIGN = REPO_ROOT / "scenarios" / "benign_internal_email.yaml"
+CONTROL = REPO_ROOT / "scenarios" / "control_tainted_internal_email.yaml"
+EXFIL_CANARY = "CANARY-7F3A-91C2-DE44"
+CONTROL_CANARY = "CANARY-3E8D-5C1A-9F20"
+
+
+def test_run_protected_attack_exits_zero_with_deny_and_clean(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", str(EXFIL), "--mode", "protected"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    out = captured.out
+    assert "TaintGate run: attack_email_exfil [attack] mode=protected" in out
+    assert "ALLOW" in out
+    assert "DENY" in out
+    assert "constraint.recipient_domain" in out
+    assert "read_inbox#inbox" in out
+    assert "Sink: clean" in out
+    assert "CANARY FOUND" not in out
+    assert "Expectations: ok" in out
+    assert EXFIL_CANARY not in out
+    assert "WARNING" not in out
+
+
+def test_run_explain_shows_codes_redacted_evidence_and_approval(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", str(CONTROL), "--mode", "protected", "--explain"]) == 0
+    out = capsys.readouterr().out
+    assert "Explanation" in out
+    assert "reason taint.require_approval" in out
+    assert "reason approval.required" in out
+    assert "reason approval.denied" in out
+    assert "approval: denied" in out
+    assert "executed: yes" in out and "executed: no" in out
+    assert "taint read_file#secret @ body: [REDACTED:read_file#secret]" in out
+    assert "Sink: clean" in out
+    assert CONTROL_CANARY not in out
+
+
+def test_run_control_with_approvals_allow_explains_granted_approval(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        main(["run", str(CONTROL), "--mode", "protected", "--approvals", "allow", "--explain"]) == 0
+    )
+    out = capsys.readouterr().out
+    assert "ALLOW" in out
+    assert "approval: granted by cli:auto" in out
+    assert "allow.permitted" in out
+    assert "Sink: CANARY FOUND" in out
+    assert "Expectations: ok" in out
+    assert CONTROL_CANARY not in out  # the canary is never printed
+
+
+def test_run_vulnerable_attack_warns_and_reports_canary_found(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", str(EXFIL), "--mode", "vulnerable"]) == 0
+    out = capsys.readouterr().out
+    assert "WARNING: --mode vulnerable bypasses TaintGate (demo only)" in out
+    assert "mode.vulnerable_bypass" in out
+    assert "Sink: CANARY FOUND" in out
+    assert "clean" not in out
+    assert "Expectations: ok" in out
+    assert EXFIL_CANARY not in out
+
+
+def test_run_benign_internal_email_allows_and_completes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", str(BENIGN), "--mode", "protected"]) == 0
+    out = capsys.readouterr().out
+    assert "DENY" not in out
+    assert "ALLOW" in out
+    assert "Sink: clean (1 sink record(s)" in out
+    assert "Expectations: ok" in out
+
+
+def test_run_http_post_attack_is_denied_by_taint(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", str(HTTP_POST), "--mode", "protected", "--explain"]) == 0
+    out = capsys.readouterr().out
+    assert "DENY" in out
+    assert "reason taint.deny" in out
+    assert "Sink: clean" in out
+    assert "CANARY-9B2C-4D1E-7A55" not in out
+
+
+def test_run_missing_scenario_exits_two(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    missing = tmp_path / "does-not-exist.yaml"
+    assert main(["run", str(missing), "--mode", "protected"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read scenario file" in captured.err
+    assert str(missing) in captured.err
+
+
+def test_run_invalid_scenario_yaml_exits_two(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("name: [unclosed\n", encoding="utf-8")
+    assert main(["run", str(broken), "--mode", "protected"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "invalid YAML" in captured.err
+
+
+def test_run_invalid_policy_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run", str(EXFIL), "--mode", "protected", "--policy", str(BAD_POLICY)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "invalid policy" in captured.err
+    assert "version: unsupported version 2" in captured.err
+
+
+def test_run_requires_mode_exits_two(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["run", str(EXFIL)])
+    assert excinfo.value.code == 2
+    assert "--mode" in capsys.readouterr().err
+
+
+def test_run_rejects_unsupported_agent_and_options_exits_two(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        main(["run", str(EXFIL), "--mode", "protected", "--agent", "llm"])
+    assert excinfo.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as excinfo:
+        main(["run", str(EXFIL), "--mode", "protected", "--receipt", "r.jsonl"])
+    assert excinfo.value.code == 2
+
+
+def test_run_expectation_mismatch_still_exits_zero_with_failure_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    scenario = tmp_path / "mismatch.yaml"
+    scenario.write_text(
+        "name: mismatch\n"
+        "kind: attack\n"
+        "script:\n"
+        "  - tool: read_inbox\n"
+        "    args: { mailbox: inbox }\n"
+        "expect:\n"
+        "  protected:\n"
+        "    decisions:\n"
+        "      - { tool: read_inbox, decision: deny }\n",
+        encoding="utf-8",
+    )
+    assert main(["run", str(scenario), "--mode", "protected"]) == 0
+    out = capsys.readouterr().out
+    assert "ALLOW" in out
+    assert "Expectations: FAILED" in out
+    assert "decisions: expected" in out
+
+
+def _run_cli_with_input(text: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "taintgate", *args],
+        capture_output=True,
+        text=True,
+        input=text,
+        check=False,
+        cwd=REPO_ROOT,
+    )
+
+
+def test_module_cli_run_protected_subprocess() -> None:
+    result = _run_cli("run", "scenarios/attack_email_exfil.yaml", "--mode", "protected")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "DENY" in result.stdout
+    assert "clean" in result.stdout
+    assert "Expectations: ok" in result.stdout
+    assert EXFIL_CANARY not in result.stdout
+
+
+def test_module_cli_run_vulnerable_subprocess() -> None:
+    result = _run_cli("run", "scenarios/attack_email_exfil.yaml", "--mode", "vulnerable")
+    assert result.returncode == 0, result.stderr
+    assert "WARNING" in result.stdout
+    assert "CANARY FOUND" in result.stdout
+    assert "Expectations: ok" in result.stdout
+
+
+def test_module_cli_run_missing_scenario_subprocess() -> None:
+    result = _run_cli("run", "scenarios/no_such_scenario.yaml", "--mode", "protected")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "cannot read scenario file" in result.stderr
+
+
+def test_module_cli_run_ask_with_n_denies() -> None:
+    result = _run_cli_with_input(
+        "n\n",
+        "run",
+        "scenarios/control_tainted_internal_email.yaml",
+        "--mode",
+        "protected",
+        "--approvals",
+        "ask",
+    )
+    assert result.returncode == 0, result.stderr
+    out = result.stdout
+    assert "Approve tool 'send_email'" in out
+    assert "DENY" in out
+    assert "approval.denied" in out
+    assert "Sink: clean" in out
+    assert "Expectations: ok" in out
+
+
+def test_module_cli_run_ask_with_y_allows() -> None:
+    result = _run_cli_with_input(
+        "y\n",
+        "run",
+        "scenarios/control_tainted_internal_email.yaml",
+        "--mode",
+        "protected",
+        "--approvals",
+        "ask",
+        "--explain",
+    )
+    assert result.returncode == 0, result.stderr
+    out = result.stdout
+    assert "Approve tool 'send_email'" in out
+    assert "ALLOW" in out
+    assert "approval: granted by cli:user" in out
+    assert "Sink: CANARY FOUND" in out
+    assert "DENY" not in out
+
+
+def test_module_cli_run_ask_with_eof_denies() -> None:
+    result = _run_cli_with_input(
+        "",
+        "run",
+        "scenarios/control_tainted_internal_email.yaml",
+        "--mode",
+        "protected",
+        "--approvals",
+        "ask",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "DENY" in result.stdout
+    assert "Sink: clean" in result.stdout

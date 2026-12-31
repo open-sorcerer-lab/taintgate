@@ -20,6 +20,10 @@ class PolicyError(TaintGateError):
     """Raised when a policy document is invalid."""
 
 
+class ScenarioError(TaintGateError):
+    """Raised when a scenario document is invalid or cannot be executed."""
+
+
 class Effect(StrEnum):
     """The kind of side effect a tool can have."""
 
@@ -127,6 +131,7 @@ __all__ = [
     "GateOutcome",
     "PolicyError",
     "Reason",
+    "ScenarioError",
     "TaintGateError",
     "TaintMatch",
     "TaintSource",

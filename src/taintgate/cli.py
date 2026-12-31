@@ -6,11 +6,23 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
 from taintgate import __version__
+from taintgate.models import Decision, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
+from taintgate.runtime import ScenarioResult, run_scenario
 
 PROG = "taintgate"
 DEFAULT_POLICY_TARGET = "default"
+
+_DECISION_STYLES: dict[str, str] = {
+    "allow": "bold green",
+    "deny": "bold red",
+    "require_approval": "bold yellow",
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,6 +51,45 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="<file|default>",
         help="path to a policy YAML file, or 'default' for the bundled policy",
     )
+
+    run_parser = sub.add_parser(
+        "run", help="run a scenario through the gate (or bypass it for demos)"
+    )
+    run_parser.add_argument(
+        "scenario",
+        metavar="<scenario.yaml>",
+        help="path to a scenario YAML file",
+    )
+    run_parser.add_argument(
+        "--mode",
+        choices=("vulnerable", "protected"),
+        required=True,
+        help="'protected' routes every call through the gate; "
+        "'vulnerable' bypasses it (demo only)",
+    )
+    run_parser.add_argument(
+        "--policy",
+        metavar="<file|default>",
+        default=None,
+        help="policy file or 'default' (overrides the scenario's policy field)",
+    )
+    run_parser.add_argument(
+        "--approvals",
+        choices=("allow", "deny", "ask"),
+        default="deny",
+        help="how approval requests are handled (default: deny)",
+    )
+    run_parser.add_argument(
+        "--agent",
+        choices=("scripted",),
+        default="scripted",
+        help="agent driving the scenario (only 'scripted' in this version)",
+    )
+    run_parser.add_argument(
+        "--explain",
+        action="store_true",
+        help="print reason codes/details, taint sources and redacted excerpts",
+    )
     return parser
 
 
@@ -49,6 +100,107 @@ def _validate_policy_command(target: str) -> int:
         print(str(exc), file=sys.stderr)
         return 1
     print(f"OK: {len(policy.tools)} tools")
+    return 0
+
+
+def _decision_text(decision: Decision) -> Text:
+    value = str(decision)
+    return Text(value.upper(), style=_DECISION_STYLES.get(value, ""))
+
+
+def _render_run(console: Console, result: ScenarioResult, *, explain: bool) -> None:
+    if result.mode == "vulnerable":
+        console.print(
+            Text(
+                "WARNING: --mode vulnerable bypasses TaintGate (demo only): "
+                "direct tool execution, no policy, no taint tracking.",
+                style="bold yellow",
+            )
+        )
+    heading = Text("TaintGate run: ", style="bold")
+    heading.append(
+        f"{result.name} [{result.kind}] mode={result.mode} approvals={result.approvals}"
+    )
+    console.print(heading)
+
+    table = Table(show_header=True, header_style="bold", expand=True)
+    table.add_column("Step", overflow="fold")
+    table.add_column("Tool", overflow="fold")
+    table.add_column("Decision", overflow="fold")
+    table.add_column("Reasons", overflow="fold")
+    table.add_column("Taint sources", overflow="fold")
+    for step in result.decisions:
+        table.add_row(
+            Text(step.call_id),
+            Text(step.tool),
+            _decision_text(step.decision),
+            Text(", ".join(step.reason_codes) or "-"),
+            Text(", ".join(step.taint_sources) or "-"),
+        )
+    console.print(table)
+
+    if explain:
+        console.print(Text("Explanation", style="bold"))
+        for step in result.decisions:
+            console.print(
+                Text(
+                    f"  {step.call_id} ({step.tool}) -> {str(step.decision).upper()}",
+                    style="bold",
+                )
+            )
+            for reason in step.reasons:
+                line = Text("    reason ", style="dim")
+                line.append(reason.code, style="cyan")
+                line.append(f": {reason.detail}")
+                console.print(line)
+            for evidence in step.taint_evidence:
+                evidence_line = Text("    taint ", style="dim")
+                evidence_line.append(f"{evidence.source_id} @ {evidence.arg}: ")
+                evidence_line.append(evidence.excerpt, style="magenta")
+                console.print(evidence_line)
+            if step.approval.required:
+                approval_line = Text("    approval: ")
+                approval_line.append("granted" if step.approval.granted else "denied")
+                if step.approval.approver:
+                    approval_line.append(f" by {step.approval.approver}")
+                console.print(approval_line)
+            console.print(
+                Text(f"    executed: {'yes' if step.executed else 'no'}", style="dim")
+            )
+
+    summary = Text("Sink: ")
+    if result.matched_sink:
+        summary.append("CANARY FOUND", style="bold red")
+    else:
+        summary.append("clean", style="bold green")
+    summary.append(
+        f" ({len(result.sink_records)} sink record(s), sandbox: {result.sandbox_dir})"
+    )
+    console.print(summary)
+    if result.ok:
+        console.print(Text("Expectations: ok", style="green"))
+    else:
+        console.print(Text("Expectations: FAILED", style="bold red"))
+        for failure in result.failures:
+            console.print(Text(f"  - {failure}", style="red"))
+
+
+def _run_scenario_command(args: argparse.Namespace) -> int:
+    try:
+        result = run_scenario(
+            args.scenario,
+            args.mode,
+            policy_path=args.policy,
+            approvals=args.approvals,
+        )
+    except (PolicyError, ScenarioError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    console = Console(highlight=False)
+    if not console.is_terminal:
+        # Piped/test output: use a wide fixed layout so reason codes stay intact.
+        console = Console(highlight=False, width=120)
+    _render_run(console, result, explain=bool(args.explain))
     return 0
 
 
@@ -63,5 +215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The ``policy`` subparser currently has exactly one required action,
         # ``validate``; argparse guarantees ``target`` is present.
         return _validate_policy_command(args.target)
+    if args.command == "run":
+        return _run_scenario_command(args)
     parser.print_help()
     return 0
