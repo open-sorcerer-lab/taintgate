@@ -297,12 +297,17 @@ Environment variables:
 If the provider or model is unavailable, TaintGate exits with code `3` and
 prints guidance to re-run without `--agent llm`.
 
-**Model capability note:** tool calling requires an Ollama model that exposes
-the `tools` capability. `gemma3:4b` (Ollama 0.40.25) reports only `completion`
-and `vision`, and `/api/chat` with `tools` returns HTTP 400; use a
-tool-capable small model such as `qwen2.5:3b` or `llama3.2` for live tool-call
-runs. Live results with `qwen2.5:3b` are recorded in
-[docs/DEMO.md](docs/DEMO.md).
+**Model capability note:** live tool calling requires an Ollama model that
+exposes the `tools` capability. `gemma3:4b` (Ollama 0.40.25) reports only
+`completion` and `vision`; `/api/chat` with `tools` returns HTTP 400
+`does not support tools`, so it cannot drive `--agent llm`. `qwen2.5:3b`
+reports `completion,tools` and works (~15-30 s per turn on CPU here), though a
+3B model follows multi-step scenario descriptions unreliably; see
+[docs/DEMO.md](docs/DEMO.md#live-llm-run--measured-2027-01-01-ollama-04025-qwen253b)
+for the measured latency/outcome tables, proof screenshots
+(`docs/assets/live/`), and `scripts/live_llm_bench.py` to reproduce them.
+`TAINTGATE_LIVE=1` + `TAINTGATE_LLM_MODEL=qwen2.5:3b` now runs the live pytest
+smoke test (only `live`-marked tests may use the network).
 
 ---
 
@@ -358,7 +363,7 @@ LLM adapter, polished demo, and OSS documentation.
 
 Optional extensions (Phase 8 in [docs/ROADMAP.md](docs/ROADMAP.md)):
 - **Rust fast kernel (8A, experimental — done!):** standalone zero-dep crate under `kernels/rust/` with 73/73 vector parity ([docs/experiments/RUST.md](docs/experiments/RUST.md)): **2.90 µs p50 / 301,140 decisions/sec** vs Python 37.00 µs / 23,042 decisions/sec (**~13× faster** on the pure hot path).
-- **Blood research spike (8B):** see [docs/experiments/BLOOD.md](docs/experiments/BLOOD.md).
+- **Blood research spike (8B, timeboxed — not buildable in the timebox on this machine):** see [docs/experiments/BLOOD.md](docs/experiments/BLOOD.md).
 - **MCP stdio proxy adapter (8C, experimental — done!):** pure-stdlib JSON-RPC 2.0 proxy gating `tools/call`, with untrusted-output registration and receipts.
 - **Signed receipts (8D, experimental — done!):** optional per-entry HMAC-SHA256 signatures (`--receipt-key-file` / `verify --key-file`). Ed25519 public verification and external anchoring remain future work.
 

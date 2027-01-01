@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -13,8 +14,21 @@ SCENARIOS_DIR = REPO_ROOT / "scenarios"
 
 
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Make any real network call fail loudly in every test."""
+def no_network(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Make any real network call fail loudly in every test.
+
+    The only exception is a test explicitly marked ``live`` while
+    ``TAINTGATE_LIVE=1`` is set (the opt-in local Ollama smoke test). Without
+    that opt-in the marker has no effect and sockets stay blocked.
+    """
+    if (
+        request.node.get_closest_marker("live") is not None
+        and os.environ.get("TAINTGATE_LIVE") == "1"
+    ):
+        yield
+        return
 
     def blocked(*args: object, **kwargs: object) -> object:
         raise AssertionError("network access is disabled in tests")
