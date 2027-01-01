@@ -297,24 +297,74 @@ Environment variables:
 If the provider or model is unavailable, TaintGate exits with code `3` and
 prints guidance to re-run without `--agent llm`.
 
+**Model capability note:** tool calling requires an Ollama model that exposes
+the `tools` capability. `gemma3:4b` (Ollama 0.40.25) reports only `completion`
+and `vision`, and `/api/chat` with `tools` returns HTTP 400; use a
+tool-capable small model such as `qwen2.5:3b` or `llama3.2` for live tool-call
+runs. Live results with `qwen2.5:3b` are recorded in
+[docs/DEMO.md](docs/DEMO.md).
+
 ---
 
-## 11. Roadmap
+## 11. Works with MCP (experimental)
+
+`taintgate mcp-proxy` sits between an MCP client and any stdio MCP server and
+gates `tools/call` through the same gate, taint registry, policy engine and
+receipt ledger as scenarios. It is **pure stdlib** (no `mcp` package needed)
+and off the core path.
+
+```powershell
+# Policy tool keys are the MCP tool names (or map `read_note` ->
+# `mcp__notes__read_note` with --server-name notes):
+taintgate mcp-proxy --policy my_mcp_policy.yaml --receipt receipts/mcp.jsonl `
+  --server-name notes -- python my_mcp_server.py
+```
+
+- `initialize`, `tools/list`, notifications and every non-`tools/call` method
+  are forwarded transparently (not mediated in this experimental adapter).
+- On `tools/call`: taint-match the arguments, evaluate the policy, consult
+  approvals (`--approvals deny|allow`, default `deny`), and either forward the
+  call to the server or return an MCP tool result with `isError: true` and the
+  reason codes. Denied calls never reach the server.
+- Text content returned by an allowed tool is registered as untrusted taint
+  when the policy declares `output_trust: untrusted`, so a later egress call
+  that copies it is blocked; one v1 receipt entry is written per `tools/call`
+  attempt (`--receipt`, optionally `--receipt-key-file`).
+- Unknown/unmapped MCP tools are denied by default (`default.tool_not_allowed`).
+
+Minimal policy example:
+
+```yaml
+version: 1
+tools:
+  mcp__notes__read_note:
+    effect: read
+    output_trust: untrusted
+  mcp__notes__send_note:
+    effect: egress
+    output_trust: trusted
+    taint: { on_tainted: deny }
+    constraints: { arg: to, domains: ["acme.test"] }
+```
+
+---
+
+## 12. Roadmap
 
 Completed for **v0.1.0** (Phases 0–7): core domain models, taint registry with
 decoded views, policy engine, gate/runtime/mock world, hash-chained receipts +
 verifier + HTML report, TaintBench (21 in-scope + 1 known gap), optional live
 LLM adapter, polished demo, and OSS documentation.
 
-Planned optional extensions (Phase 8 in [docs/ROADMAP.md](docs/ROADMAP.md)):
+Optional extensions (Phase 8 in [docs/ROADMAP.md](docs/ROADMAP.md)):
 - **Rust fast kernel (8A, experimental — done!):** standalone zero-dep crate under `kernels/rust/` with 73/73 vector parity ([docs/experiments/RUST.md](docs/experiments/RUST.md)): **2.90 µs p50 / 301,140 decisions/sec** vs Python 37.00 µs / 23,042 decisions/sec (**~13× faster** on the pure hot path).
-- Blood research spike (8B)
-- MCP stdio proxy adapter (8C)
+- **Blood research spike (8B):** see [docs/experiments/BLOOD.md](docs/experiments/BLOOD.md).
+- **MCP stdio proxy adapter (8C, experimental — done!):** pure-stdlib JSON-RPC 2.0 proxy gating `tools/call`, with untrusted-output registration and receipts.
 - **Signed receipts (8D, experimental — done!):** optional per-entry HMAC-SHA256 signatures (`--receipt-key-file` / `verify --key-file`). Ed25519 public verification and external anchoring remain future work.
 
 ---
 
-## 12. Development, contributing, and license
+## 13. Development, contributing, and license
 
 ```powershell
 python -m pytest -q

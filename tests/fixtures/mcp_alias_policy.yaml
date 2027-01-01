@@ -1,0 +1,14 @@
+version: 1
+default_decision: block
+tools:
+  mcp__notes__read_note:
+    effect: read
+    output_trust: untrusted
+  mcp__notes__send_note:
+    effect: egress
+    output_trust: trusted
+    taint:
+      on_tainted: deny
+    constraints:
+      arg: to
+      domains: ["acme.test"]

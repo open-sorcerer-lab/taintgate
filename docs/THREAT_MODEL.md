@@ -116,7 +116,28 @@ post-hoc tampering with receipt ledgers or XSS payloads in report fields.
   broken chains but still renders the rows; it does not prove authorship.
 - **Host clock trust:** `ts` is host-provided; ordering is defined by `seq`.
 
-## 7. Non-claims
+## 7. MCP proxy (experimental, Phase 8C)
+
+`taintgate mcp-proxy` mediates **only** JSON-RPC `tools/call` messages; every
+other method (`initialize`, `tools/list`, `resources/read`, notifications,
+server-to-client requests) is forwarded transparently and is **not gated**.
+For mediated calls:
+
+- Taint matching, policy evaluation, approval handling and fail-closed error
+  handling use the same `Gate` as the scenario runtime. Unmapped tool names are
+  denied by default.
+- Only the text content items of an allowed `tools/call` result are registered
+  as taint (when the policy declares `output_trust: untrusted`); non-text
+  content (images, embedded resources) and outputs of tools declared
+  `trusted` are not registered.
+- Denied calls are never forwarded; the client receives an MCP tool result with
+  `isError: true` naming only reason codes. The proxy is not a sandbox for the
+  MCP server process itself (the child runs with the invoking user's
+  privileges) and does not filter allowed results on their way back.
+- Receipts redact matched spans and `CANARY-*` markers as usual; the same
+  raw-argument caveats as section 6 apply.
+
+## 8. Non-claims
 
 TaintGate v0.1.0 is **not**:
 - a compliance certification or legal audit guarantee,

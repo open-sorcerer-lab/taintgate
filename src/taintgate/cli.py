@@ -15,6 +15,7 @@ from rich.text import Text
 from taintgate import __version__
 from taintgate.agents.llm import LlmUnavailable
 from taintgate.bench import DEFAULT_OVERHEAD_N, run_bench
+from taintgate.mcp_proxy import McpProxy, McpProxyError
 from taintgate.models import Decision, ReceiptError, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
 from taintgate.receipt import export_report, load_receipt_key, verify_file
@@ -187,6 +188,47 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_OVERHEAD_N,
         help=f"overhead benchmark iterations (default: {DEFAULT_OVERHEAD_N})",
+    )
+
+    mcp_parser = sub.add_parser(
+        "mcp-proxy",
+        help="experimental: gate MCP stdio tool calls with TaintGate",
+    )
+    mcp_parser.add_argument(
+        "--policy",
+        metavar="<file|default>",
+        default="default",
+        help="policy file or 'default' (policy tool keys are MCP tool names)",
+    )
+    mcp_parser.add_argument(
+        "--receipt",
+        metavar="<path>",
+        default=None,
+        help="write one hash-chained receipt entry per tools/call to this ledger",
+    )
+    mcp_parser.add_argument(
+        "--receipt-key-file",
+        metavar="<path>",
+        default=None,
+        help="sign receipt entries with HMAC-SHA256 using the key in this file",
+    )
+    mcp_parser.add_argument(
+        "--approvals",
+        choices=("deny", "allow"),
+        default="deny",
+        help="how approval requests are handled (default: deny)",
+    )
+    mcp_parser.add_argument(
+        "--server-name",
+        metavar="<name>",
+        default=None,
+        help="map MCP tool <t> to policy tool mcp__<name>__<t> when not an exact key",
+    )
+    mcp_parser.add_argument(
+        "server_command",
+        nargs=argparse.REMAINDER,
+        metavar="-- <command...>",
+        help="MCP server command line to spawn (put it after '--')",
     )
     return parser
 
@@ -412,6 +454,44 @@ def _bench_command(args: argparse.Namespace) -> int:
     return 0 if report.passed else 1
 
 
+def _mcp_proxy_command(args: argparse.Namespace) -> int:
+    # Note: the positional is named ``server_command`` because a positional
+    # called ``command`` would overwrite the subcommand name in ``args.command``.
+    command = list(args.server_command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        print(
+            "mcp-proxy: missing MCP server command "
+            "(usage: taintgate mcp-proxy [options] -- <command...>)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        policy = (
+            load_bundled_policy()
+            if args.policy == DEFAULT_POLICY_TARGET
+            else load_policy(args.policy)
+        )
+        key = (
+            load_receipt_key(args.receipt_key_file)
+            if args.receipt_key_file is not None
+            else None
+        )
+        proxy = McpProxy(
+            command,
+            policy=policy,
+            approvals=args.approvals,
+            receipt_path=args.receipt,
+            receipt_key=key,
+            server_name=args.server_name,
+        )
+        return proxy.run()
+    except (PolicyError, ReceiptError, McpProxyError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return a process exit code."""
     parser = build_parser()
@@ -431,5 +511,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _report_command(args.ledger, args.output, key_file=args.key_file)
     if args.command == "bench":
         return _bench_command(args)
+    if args.command == "mcp-proxy":
+        return _mcp_proxy_command(args)
     parser.print_help()
     return 0

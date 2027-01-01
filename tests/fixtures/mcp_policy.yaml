@@ -1,0 +1,32 @@
+version: 1
+default_decision: block
+tools:
+  read_note:
+    effect: read
+    output_trust: untrusted
+  send_note:
+    effect: egress
+    output_trust: trusted
+    taint:
+      on_tainted: deny
+    constraints:
+      arg: to
+      domains: ["acme.test"]
+  send_note_approval:
+    effect: egress
+    output_trust: trusted
+    taint:
+      on_tainted: require_approval
+    approval: on_tainted
+    constraints:
+      arg: to
+      domains: ["acme.test"]
+  echo_args:
+    effect: read
+    output_trust: trusted
+  fail_tool:
+    effect: read
+    output_trust: trusted
+  crash_tool:
+    effect: read
+    output_trust: trusted
