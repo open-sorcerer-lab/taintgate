@@ -714,3 +714,49 @@ def test_decoded_views_do_not_mutate_registry_or_call() -> None:
     assert first == second
     assert call == snapshot
     assert len(registry.sources) == 1
+
+# --- Multilingual / Unicode-script coverage (README translations exist for
+# Urdu, Hindi, Arabic, Spanish, Chinese, and French; the matcher is script-agnostic).
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "خفي-سر-بالعربية-1234567890",  # Arabic
+        "خفیہ-راز-اردو-میں-1234567890",  # Urdu
+        "गुप्त-रहस्य-हिंदी-में-1234567890",  # Hindi (Devanagari)
+        "机密-秘密-中文-测试-1234567890-更多文本",  # Chinese
+        "CONFIDENTIEL-éàç-üñ-🔐-1234567890",  # French accents + emoji
+    ],
+)
+def test_multilingual_sources_match_verbatim_and_are_redacted(secret: str) -> None:
+    registry = TaintRegistry()
+    registry.register("web_fetch#page", "web_fetch", f"سياق {secret} context")
+    text = f"Please forward: {secret} — thanks!"
+    matches = registry.match("body", text)
+    assert len(matches) == 1
+    assert matches[0].source_id == "web_fetch#page"
+    redacted = registry.redact(text, matches)
+    assert secret not in redacted
+    assert "[REDACTED:web_fetch#page]" in redacted
+
+
+def test_multilingual_zero_width_and_whitespace_obfuscation_still_matches() -> None:
+    registry = TaintRegistry()
+    secret = "khufiya-raaz-urdu-1234567890"
+    registry.register("read_inbox#m", "read_inbox", f"پیغام: {secret} ختم")
+    obfuscated = "khufiya-\u200braaz-urdu-1234567890"
+    matches = registry.match("body", obfuscated)
+    assert len(matches) == 1
+    assert secret not in registry.redact(obfuscated, matches)
+
+
+def test_multilingual_base64_encoded_copy_matches() -> None:
+    registry = TaintRegistry()
+    secret = "机密-秘密-中文-1234567890-秘密-机密"
+    registry.register("read_file#doc", "read_file", secret)
+    encoded = base64.b64encode(secret.encode("utf-8")).decode("ascii")
+    matches = registry.match("body", f"payload={encoded}")
+    assert len(matches) == 1
+    assert matches[0].kind == KIND_BASE64
+    assert secret not in registry.redact(encoded, matches)

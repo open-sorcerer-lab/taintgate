@@ -1,12 +1,13 @@
 # TaintGate — STATE
 
-- **Updated:** 2027-01-01 by Phase 8B–8D + live-LLM evidence session
-- **Current phase:** Release-ready core (`v0.1.0`) + Phase 8 stretch complete
-  (8A Rust kernel, 8C MCP proxy, 8D signed receipts, 8B Blood spike written up
-  as a timeboxed negative result, live `qwen2.5:3b` evidence captured)
-- **Last green commit/tag:** see `git log -1` / tag `phase-8b` (previous:
-  `phase-8c` = `ab945a9`, `phase-8d` = `569de6c`, `phase-8a` = `b4ca485`,
-  core release = `phase-7` / `v0.1.0` = `47516bb`)
+- **Updated:** 2027-01-01 by public-release docs + multilingual + submission-kit session
+- **Current phase:** Release-ready core (`v0.1.0`) + Phase 8 stretch complete +
+  public-release packaging (real repo URLs, proof-first README, 6 translated
+  READMEs, repo description/topics, submission kit, multilingual taint tests)
+- **Last green commit/tag:** see `git log -1` / tag `phase-8b` (followed by
+  public-release commit on `main`; previous: `phase-8c` = `ab945a9`,
+  `phase-8d` = `569de6c`, `phase-8a` = `b4ca485`, core release = `phase-7` /
+  `v0.1.0` = `47516bb`)
 
 ## Phase checklist
 - [x] Phase 0 — Foundations
@@ -57,7 +58,12 @@ Final gate results are recorded in "Last session handoff" below and
 - 8A Rust kernel lives in `kernels/rust/` (separate crate, not a runtime dep).
 
 ### Docs & evidence
-- `README.md`: MCP section, signed receipts, model capability note, roadmap.
+- `README.md`: proof-first front page with embedded screenshots, benchmark
+  tables, language selector, MCP, signed receipts, live-LLM note, roadmap.
+- `README.{ur,hi,ar,es,zh,fr}.md`: translated READMEs (English is authoritative).
+- `docs/SUBMISSION.md`: descriptions (GitHub About, ~280-char, one-paragraph,
+  long form, 30-second pitch) + links.
+- `docs/DECISIONS.md`: D1–D24 (D24 = public-release packaging + translations).
 - `docs/DECISIONS.md`: D1–D23 (D20 signed receipts, D21 MCP proxy, D22 Blood
   timeboxed negative result, D23 live LLM evidence + conftest `live` exception).
 - `docs/THREAT_MODEL.md`: §§6–8 cover signed-chain limits, MCP proxy caveats,
@@ -79,8 +85,10 @@ Final gate results are recorded in "Last session handoff" below and
 - `CHANGELOG.md`: `[Unreleased]` section summarizes Phase 8.
 
 ## Known issues / follow-ups
-- Replace placeholder GitHub URLs in `pyproject.toml` and placeholder email in
-  `SECURITY.md` before publishing publicly.
+- GitHub repo `open-sorcerer-lab/taintgate` is still PRIVATE and has no commits
+  pushed yet: `git push -u origin main --tags`, then make it public.
+- CLI output and the HTML report are English-only; translations cover READMEs
+  only (D24). A demo video is optional and not yet recorded.
 - `qwen2.5:3b` on CPU takes ~15–30 s per LLM turn and is unreliable at
   multi-step tool use from a one-line description (0/5 expectations with the
   default prompt; 2/3 with `--guided`). The gate behaved correctly on every
@@ -114,6 +122,24 @@ Final gate results are recorded in "Last session handoff" below and
 - `phase-8d` (`569de6c`): optional HMAC-SHA256 signed receipts, keyed verify/report, CLI flags (D20).
 - `phase-8c` (`ab945a9`): stdlib MCP stdio proxy + fake server fixtures + tests (D21).
 
+### Public-release packaging + multilingual — 2027-01-01
+- Did: set `origin` to `https://github.com/open-sorcerer-lab/taintgate.git`;
+  replaced placeholder URLs in `pyproject.toml` (+ Changelog URL) and the
+  placeholder email in `SECURITY.md` (now GitHub private vulnerability
+  reporting); set GitHub repo description + 8 topics via `gh repo edit`;
+  rewrote `README.md` (proof screenshots, TaintBench/Rust/live-LLM tables,
+  language selector, MCP/signed-receipts/live-LLM sections); added
+  `README.{ur,hi,ar,es,zh,fr}.md` (Urdu/Arabic RTL); added
+  `docs/SUBMISSION.md`; appended D24; added 7 multilingual taint tests
+  (`tests/unit/test_taint.py`: Arabic/Urdu/Hindi/Chinese/accented Latin+emoji,
+  zero-width obfuscation, base64 UTF-8). Updated `RELEASE_CHECKLIST.md`
+  checkboxes and `CHANGELOG.md` `[Unreleased]`.
+- Gate: **911 passed, 3 skipped in 38.29 s**, coverage 98%, ruff clean, mypy
+  strict clean (17 source files). No product code or receipt-schema changes.
+- Note: GitHub repo is currently **PRIVATE**; make it public + `git push -u
+  origin main --tags` to publish. Demo video still optional/TODO (ffmpeg via
+  `imageio-ffmpeg` installed in a temp target, not a project dependency).
+
 ### Last session handoff — 2027-01-01 (Phase 8B–8D wrap-up + live LLM evidence)
 - Did: closed 8B Blood spike as a timeboxed negative result in
   `docs/experiments/BLOOD.md` (D22); pulled Ollama `qwen2.5:3b` after proving
@@ -136,10 +162,11 @@ Final gate results are recorded in "Last session handoff" below and
   (first attempt timed out at 84 s on the 60 s per-request timeout under CPU
   contention; retry passed). Without `TAINTGATE_LIVE=1` the same test is
   skipped and sockets stay blocked.
-- Final gate (2027-01-01): `pytest -o addopts="" -q --cov=taintgate
-  --cov-branch` → **904 passed, 3 skipped in 43.95 s**, total coverage **98%**
-  (mcp_proxy 98%, receipt 99%, cli 99%); `ruff check .` → All checks passed!;
-  `mypy src` → Success: no issues found in 17 source files.
+- Final gate (2027-01-01, superseded by 911-test gate above): `pytest -o
+  addopts="" -q --cov=taintgate --cov-branch` → 904 passed, 3 skipped in
+  43.95 s, total coverage 98% (mcp_proxy 98%, receipt 99%, cli 99%); `ruff
+  check .` → All checks passed!; `mypy src` → Success: no issues found in 17
+  source files.
 - Left green at: tag `phase-8b` (final wrap-up commit; see `git log -1`).
 - Files touched: `docs/experiments/BLOOD.md`, `docs/experiments/live-llm-*.json`,
   `docs/assets/live/*.png`, `docs/DEMO.md`, `docs/DECISIONS.md` (D22, D23),

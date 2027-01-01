@@ -28,6 +28,14 @@ frozen receipt schema `v=1` are unchanged; every 8D addition is optional.
   Ollama `qwen2.5:3b` runs, receipts, latency/outcome tables and screenshots.
   `@pytest.mark.live` tests may reach the network only when `TAINTGATE_LIVE=1`.
 
+- **README & translations** (D24): proof-first `README.md` with embedded
+  screenshots, TaintBench/Rust/live-LLM tables; translated READMEs for Urdu,
+  Hindi, Arabic, Spanish, Simplified Chinese, and French; `docs/SUBMISSION.md`
+  description kit; real repo URLs in `pyproject.toml` and GitHub private
+  vulnerability reporting in `SECURITY.md`.
+- **Multilingual taint tests**: Arabic, Urdu, Hindi, Chinese, accented Latin +
+  emoji payloads, zero-width obfuscation, and base64-encoded UTF-8.
+
 ### Changed
 - `tests/conftest.py`: the autouse socket-blocking fixture now yields to
   `live`-marked tests only when `TAINTGATE_LIVE=1`; everything else stays

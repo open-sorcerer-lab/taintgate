@@ -32,9 +32,10 @@ Date: `2026-12-31` · Temp copy excluded `.venv`, caches, `receipts/`, `sandbox/
 
 ## 3. GitHub publishing checklist (manual when ready)
 
-- [ ] Replace placeholder URLs in `pyproject.toml` (`https://github.com/your-org/taintgate`) with the real repo URL.
-- [ ] Replace placeholder email in `SECURITY.md` (`security@taintgate.example`) with a real disclosure contact.
-- [ ] Record the demo GIF from `.\scripts\demo.ps1` and replace the placeholder note in `README.md` / `docs/DEMO.md`.
+- [x] Replace placeholder URLs in `pyproject.toml` with the real repo URL (`https://github.com/open-sorcerer-lab/taintgate`) — D24.
+- [x] Replace placeholder email in `SECURITY.md` with GitHub private vulnerability reporting — D24.
+- [x] Proof screenshots captured from real runs (`docs/assets/live/*.png`) and embedded in `README.md` / `docs/DEMO.md` — D23/D24.
+- [ ] Optional: record a demo video from `.\scripts\demo.ps1` and link it from `README.md` / `docs/DEMO.md`.
 - [ ] Add GitHub remote (`git remote add origin <url>`), push `main` and tags (`git push -u origin main --tags`).
 - [ ] Confirm GitHub Actions CI passes on `ubuntu-latest` for `main` and `v0.1.0`.
 - [ ] Set repository description and topics: `ai-safety`, `agent-security`, `prompt-injection`, `policy-as-code`, `llm-security`.

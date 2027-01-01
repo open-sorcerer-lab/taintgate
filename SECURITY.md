@@ -3,9 +3,13 @@
 ## Reporting a vulnerability
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
-Report vulnerabilities privately to the maintainers at:
+Report vulnerabilities privately through GitHub's private vulnerability
+reporting:
 
-- Email: `security@taintgate.example` *(replace with your real contact before publishing)*
+- <https://github.com/open-sorcerer-lab/taintgate/security/advisories/new>
+
+If GitHub private reporting is unavailable, open a minimal public issue asking
+for a private channel — do not post exploit details publicly.
 
 Include:
 - a short description and impact summary,
