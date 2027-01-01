@@ -104,9 +104,12 @@ deterministic scripted demo. Always fall back to `.\scripts\demo.ps1` on stage.
   base64-encoded copies deterministically.
 - **Why no ML classifier in core?** Determinism, auditability, zero heavy deps,
   and microsecond latency. Classifiers can be layered alongside TaintGate.
-- **Can someone rewrite the whole receipt ledger?** Yes — v0.1 uses an unsigned
-  SHA-256 hash chain (documented in `docs/THREAT_MODEL.md`). Signing/anchoring
-  is optional follow-up work (Phase 8D).
+- **Can someone rewrite the whole receipt ledger?** Without a key, yes - the
+  default is an unsigned SHA-256 hash chain (documented in
+  `docs/THREAT_MODEL.md`). Passing `--receipt-key-file` signs every entry with
+  HMAC-SHA256 (`sig`), and `taintgate verify <ledger> --key-file <key>` detects
+  a full rewrite by anyone without the key. HMAC is symmetric; Ed25519 public
+  verification and external anchoring are future work.
 - **Is it an OS sandbox?** No — enforcement holds for tools invoked through the
   gate. Pair it with container/OS isolation in production.
 - **How fast is it?** ~36 µs p50 (~23k decisions/sec in pure Python), negligible

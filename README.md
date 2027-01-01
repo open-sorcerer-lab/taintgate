@@ -221,11 +221,24 @@ state, `executed`, optional trusted-only `result_excerpt`, `prev_hash`, and
 ```powershell
 taintgate verify receipts/demo-prot.jsonl                   # exit 0: chain OK
 taintgate report receipts/demo-prot.jsonl -o report.html      # self-contained HTML (no JS, XSS-escaped)
+
+# Optional signed receipts (HMAC-SHA256, stdlib hmac - no new dependencies):
+"my-secret-key" | Set-Content -NoNewline receipts/demo.key
+taintgate run scenarios/attack_email_exfil.yaml --mode protected `
+  --receipt receipts/demo-signed.jsonl --receipt-key-file receipts/demo.key
+taintgate verify receipts/demo-signed.jsonl --key-file receipts/demo.key   # exit 0: chain OK (signed)
 ```
 
 Tampering with any stored field, deleting a middle entry, duplicating a line,
 swapping lines, or corrupting JSON causes `taintgate verify` to exit `1` and
 pinpoint the offending `seq`.
+
+With `--receipt-key-file`, every entry also carries `sig = HMAC-SHA256(key,
+hash)`, so verifying with `--key-file` detects a full rewrite of the chain by
+anyone without the key (wrong key or missing `sig` -> exit `1`). HMAC is
+symmetric (a verifier holding the key could also forge entries); Ed25519
+signing and external anchoring remain future work. Tail truncation is still
+undetectable without an external anchor.
 
 ---
 
@@ -237,9 +250,10 @@ deterministically, with evidence** — not "prevent all exfiltration."
 Key documented limitations (full analysis in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)):
 - **Paraphrase gap:** Paraphrased/summarized secrets without a 24-character
   normalized overlap are not caught (`scenarios/known_gap/attack_paraphrase.yaml`).
-- **Unsigned hash chain:** Edits, deletions, duplicates, and reorders are
-  detected, but tail truncation and full chain rewrites are not without signing
-  or external anchoring.
+- **Hash chain vs. signatures:** Edits, deletions, duplicates, and reorders are
+  always detected. Full chain rewrites are detected only when receipts are
+  signed (`--receipt-key-file` / `verify --key-file`, HMAC-SHA256); tail
+  truncation still needs an external anchor.
 - **Runtime-only enforcement:** TaintGate is not an OS/network sandbox; tools
   invoked outside the gate bypass policy.
 - **Pattern/taint-based redaction:** Unmatched non-canary secrets can appear in
@@ -296,7 +310,7 @@ Planned optional extensions (Phase 8 in [docs/ROADMAP.md](docs/ROADMAP.md)):
 - **Rust fast kernel (8A, experimental — done!):** standalone zero-dep crate under `kernels/rust/` with 73/73 vector parity ([docs/experiments/RUST.md](docs/experiments/RUST.md)): **2.90 µs p50 / 301,140 decisions/sec** vs Python 37.00 µs / 23,042 decisions/sec (**~13× faster** on the pure hot path).
 - Blood research spike (8B)
 - MCP stdio proxy adapter (8C)
-- Signed receipts (HMAC/Ed25519) and anchoring (8D)
+- **Signed receipts (8D, experimental — done!):** optional per-entry HMAC-SHA256 signatures (`--receipt-key-file` / `verify --key-file`). Ed25519 public verification and external anchoring remain future work.
 
 ---
 

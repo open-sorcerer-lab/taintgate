@@ -669,6 +669,136 @@ def test_report_requires_output_option(capsys: pytest.CaptureFixture[str]) -> No
 
 
 # ---------------------------------------------------------------------------
+# taintgate run --receipt-key-file / verify --key-file (Phase 8D)
+# ---------------------------------------------------------------------------
+
+
+def _key_file(tmp_path: Path, name: str = "receipt.key", data: bytes = b"cli-secret-key\n") -> Path:
+    path = tmp_path / name
+    path.write_bytes(data)
+    return path
+
+
+def test_run_with_key_file_signs_receipts_and_verify_checks_signatures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key_file = _key_file(tmp_path)
+    receipt = tmp_path / "signed.jsonl"
+    assert (
+        main(
+            [
+                "run",
+                str(EXFIL),
+                "--mode",
+                "protected",
+                "--receipt",
+                str(receipt),
+                "--receipt-key-file",
+                str(key_file),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    entries = [json.loads(line) for line in receipt.read_text(encoding="utf-8").splitlines()]
+    assert len(entries) == 2
+    assert all(len(entry["sig"]) == 64 for entry in entries)
+    assert verify_file(receipt).ok is True
+    assert verify_file(receipt, key=b"cli-secret-key").ok is True
+
+    # Correct key: exit 0 and report that signatures were verified.
+    assert main(["verify", str(receipt), "--key-file", str(key_file)]) == 0
+    captured = capsys.readouterr()
+    assert "chain OK: 2 entries" in captured.out
+    assert ", signed)" in captured.out
+    assert captured.err == ""
+
+    # No key: chain verifies but the CLI notes signatures were not checked.
+    assert main(["verify", str(receipt)]) == 0
+    captured = capsys.readouterr()
+    assert "signatures not checked without --key-file" in captured.out
+
+    # Wrong key, missing key file and unsigned ledger fail closed.
+    wrong_key = _key_file(tmp_path, "wrong.key", b"wrong-key\n")
+    assert main(["verify", str(receipt), "--key-file", str(wrong_key)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "signature mismatch" in captured.err
+
+    assert main(["verify", str(receipt), "--key-file", str(tmp_path / "missing.key")]) == 2
+    captured = capsys.readouterr()
+    assert "cannot read receipt key file" in captured.err
+
+    unsigned = tmp_path / "unsigned.jsonl"
+    assert main(["run", str(BENIGN), "--mode", "protected", "--receipt", str(unsigned)]) == 0
+    capsys.readouterr()
+    assert main(["verify", str(unsigned), "--key-file", str(key_file)]) == 1
+    captured = capsys.readouterr()
+    assert "missing 'sig'" in captured.err
+
+    # Empty key file stops the run before any ledger is written.
+    empty_key = _key_file(tmp_path, "empty.key", b"\r\n")
+    not_written = tmp_path / "should-not-exist.jsonl"
+    assert (
+        main(
+            [
+                "run",
+                str(BENIGN),
+                "--mode",
+                "protected",
+                "--receipt",
+                str(not_written),
+                "--receipt-key-file",
+                str(empty_key),
+            ]
+        )
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert "is empty" in captured.err
+    assert not not_written.exists()
+
+
+def test_report_with_key_file_verifies_signatures(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    key_file = _key_file(tmp_path)
+    receipt = tmp_path / "signed.jsonl"
+    assert (
+        main(
+            [
+                "run",
+                str(BENIGN),
+                "--mode",
+                "protected",
+                "--receipt",
+                str(receipt),
+                "--receipt-key-file",
+                str(key_file),
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    out = tmp_path / "report.html"
+    assert main(["report", str(receipt), "-o", str(out), "--key-file", str(key_file)]) == 0
+    captured = capsys.readouterr()
+    assert "chain OK" in captured.out and ", signed)" in captured.out
+    assert "FAILED" not in out.read_text(encoding="utf-8")
+
+    wrong_key = _key_file(tmp_path, "wrong.key", b"wrong-key")
+    bad_out = tmp_path / "bad.html"
+    assert main(["report", str(receipt), "-o", str(bad_out), "--key-file", str(wrong_key)]) == 1
+    captured = capsys.readouterr()
+    assert "signature mismatch" in captured.err
+    assert "FAILED" in bad_out.read_text(encoding="utf-8")
+
+    missing = tmp_path / "nope"
+    assert main(["report", str(receipt), "-o", str(bad_out), "--key-file", str(missing)]) == 2
+    assert "cannot read receipt key file" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
 # taintgate bench
 # ---------------------------------------------------------------------------
 

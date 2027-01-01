@@ -11,11 +11,19 @@ object per line (sorted keys, no extra whitespace, ``ensure_ascii=False``)::
      "taint_sources":["read_inbox#inbox"],"tool":"send_email",
      "ts":"2026-01-02T03:04:05Z","v":1}
 
-``hash`` is the SHA-256 of the canonical JSON of the entry without ``hash``.
-``prev_hash`` is the previous entry's ``hash`` (``GENESIS_HASH`` for seq 0), so
-any edit, deletion, duplication or reorder of stored lines is detectable by
-:func:`verify_file`. Truncating the tail and rewriting the whole chain is the
-documented limitation of an unsigned hash chain (see ``docs/THREAT_MODEL.md``).
+``hash`` is the SHA-256 of the canonical JSON of the entry without ``hash``
+(and without the optional ``sig`` field below). ``prev_hash`` is the previous
+entry's ``hash`` (``GENESIS_HASH`` for seq 0), so any edit, deletion,
+duplication or reorder of stored lines is detectable by :func:`verify_file`.
+
+When a key is supplied (``ReceiptLedger(..., key=...)``, CLI
+``--receipt-key-file``), every entry additionally carries
+``"sig": HMAC-SHA256(key, hash)`` as lowercase hex. The signature covers the
+entry hash (and therefore ``prev_hash`` and every field), so verifying with
+``verify_file(..., key=...)`` / ``verify --key-file`` detects a full rewrite of
+the chain by anyone who does not hold the key. HMAC is symmetric: a verifier
+who holds the key can also forge entries. Truncating the tail remains
+undetectable without an external anchor (see ``docs/THREAT_MODEL.md``).
 
 Receipts never store raw arguments: ``args_hash`` commits to the canonical raw
 arguments while ``args_redacted`` holds redacted, truncated previews. Matching
@@ -26,6 +34,7 @@ raw canary bytes never appear in a ledger or in a report.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import html
 import json
 import re
@@ -64,8 +73,10 @@ _ENTRY_KEYS = frozenset(
         "result_excerpt",
         "prev_hash",
         "hash",
+        "sig",
     }
 )
+_REQUIRED_ENTRY_KEYS = _ENTRY_KEYS - {"sig"}
 _APPROVAL_KEYS = frozenset({"required", "granted", "approver"})
 _MAX_NESTING = 4
 
@@ -89,6 +100,43 @@ def sha256_hex(data: bytes | str) -> str:
     if isinstance(data, str):
         data = data.encode("utf-8")
     return hashlib.sha256(data).hexdigest()
+
+
+def hmac_sha256_hex(key: bytes | str, data: bytes | str) -> str:
+    """Return the lowercase HMAC-SHA256 hex tag of ``data`` under ``key``.
+
+    ``str`` keys and data are encoded as UTF-8.
+    """
+    key_bytes = key.encode("utf-8") if isinstance(key, str) else key
+    data_bytes = data.encode("utf-8") if isinstance(data, str) else data
+    return hmac.new(key_bytes, data_bytes, hashlib.sha256).hexdigest()
+
+
+def _normalize_key(key: bytes | str | None) -> bytes | None:
+    if key is None:
+        return None
+    key_bytes = key.encode("utf-8") if isinstance(key, str) else key
+    if not isinstance(key_bytes, bytes) or not key_bytes:
+        raise ReceiptError("receipt signing key must be non-empty bytes")
+    return key_bytes
+
+
+def load_receipt_key(path: str | Path) -> bytes:
+    """Read an HMAC signing key from ``path``.
+
+    Trailing ``\\r``/``\\n`` bytes are stripped so keys created with an editor
+    or ``echo`` work as expected. Missing, unreadable or empty files raise
+    :class:`ReceiptError`.
+    """
+    key_path = Path(path)
+    try:
+        raw = key_path.read_bytes()
+    except OSError as exc:
+        raise ReceiptError(f"cannot read receipt key file '{key_path}': {exc}") from exc
+    key = raw.rstrip(b"\r\n")
+    if not key:
+        raise ReceiptError(f"receipt key file '{key_path}' is empty")
+    return key
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +275,9 @@ class ReceiptLedger:
     Constructing a ledger starts a **new** ledger: the file at ``path`` is
     created (parent directories included) and any existing content is
     truncated. ``clock`` supplies the timestamp (default: current UTC time).
+    When ``key`` is given, every appended entry includes
+    ``sig = HMAC-SHA256(key, hash)`` (hex). Without a key no ``sig`` field is
+    written and entry hashes are identical to unsigned v=1 receipts.
     """
 
     def __init__(
@@ -234,9 +285,12 @@ class ReceiptLedger:
         path: str | Path,
         session: str,
         clock: Callable[[], datetime] | None = None,
+        *,
+        key: bytes | str | None = None,
     ) -> None:
         if not isinstance(session, str) or not session:
             raise ReceiptError("receipt session must be a non-empty string")
+        self._key = _normalize_key(key)
         self.path = Path(path)
         self.session = session
         self._clock: Callable[[], datetime] = clock if clock is not None else _utc_now
@@ -258,6 +312,11 @@ class ReceiptLedger:
     def head(self) -> str:
         """Hash of the last appended entry (``GENESIS_HASH`` before any)."""
         return self._head
+
+    @property
+    def signed(self) -> bool:
+        """Whether this ledger signs entries with an HMAC key."""
+        return self._key is not None
 
     def append(
         self,
@@ -306,6 +365,8 @@ class ReceiptLedger:
         }
         entry_hash = sha256_hex(canonical_json(entry))
         full: dict[str, Any] = {**entry, "hash": entry_hash}
+        if self._key is not None:
+            full["sig"] = hmac_sha256_hex(self._key, entry_hash)
         line = canonical_json(full)
         try:
             with self.path.open("a", encoding="utf-8", newline="\n") as handle:
@@ -325,12 +386,19 @@ class ReceiptLedger:
 
 @dataclass(frozen=True)
 class VerifyReport:
-    """Result of verifying a ledger file."""
+    """Result of verifying a ledger file.
+
+    ``signed`` is true when every parsed entry carries a ``sig`` field;
+    ``signatures_verified`` is true only when a key was supplied and every
+    entry's signature matched.
+    """
 
     ok: bool
     count: int
     errors: tuple[str, ...]
     last_hash: str | None
+    signed: bool = False
+    signatures_verified: bool = False
 
 
 def _is_int(value: object) -> bool:
@@ -365,10 +433,15 @@ def _check_approval(value: object) -> list[str]:
     return errors
 
 
-def _check_entry(raw: dict[str, Any], index: int, expected_prev: str) -> list[str]:
+def _check_entry(
+    raw: dict[str, Any],
+    index: int,
+    expected_prev: str,
+    key: bytes | None = None,
+) -> list[str]:
     errors: list[str] = []
     keys = set(raw)
-    missing = sorted(_ENTRY_KEYS - keys)
+    missing = sorted(_REQUIRED_ENTRY_KEYS - keys)
     if missing:
         errors.append(f"missing field(s) {missing}")
     extra = sorted(keys - _ENTRY_KEYS)
@@ -408,13 +481,25 @@ def _check_entry(raw: dict[str, Any], index: int, expected_prev: str) -> list[st
     elif prev_hash != expected_prev:
         errors.append(f"prev_hash mismatch: expected {expected_prev[:12]}…")
     stored_hash = raw.get("hash")
-    if not isinstance(stored_hash, str) or not _HEX64_RE.match(stored_hash):
+    hash_valid = isinstance(stored_hash, str) and bool(_HEX64_RE.match(stored_hash))
+    if not hash_valid:
         errors.append("'hash' must be a 64-character lowercase hex digest")
     else:
-        body = {key: value for key, value in raw.items() if key != "hash"}
+        body = {name: value for name, value in raw.items() if name not in ("hash", "sig")}
         recomputed = sha256_hex(canonical_json(body))
         if recomputed != stored_hash:
             errors.append("hash mismatch: entry was modified")
+    sig = raw.get("sig")
+    sig_valid = isinstance(sig, str) and bool(_HEX64_RE.match(sig))
+    if "sig" in raw and not sig_valid:
+        errors.append("'sig' must be a 64-character lowercase hex digest")
+    if key is not None:
+        if "sig" not in raw:
+            errors.append("missing 'sig': ledger entry is not signed")
+        elif sig_valid and hash_valid:
+            assert isinstance(sig, str) and isinstance(stored_hash, str)
+            if not hmac.compare_digest(sig, hmac_sha256_hex(key, stored_hash)):
+                errors.append("signature mismatch: wrong key or entry was modified")
     return errors
 
 
@@ -433,45 +518,65 @@ def _split_ledger_lines(text: str) -> list[str]:
     return [line[:-1] if line.endswith("\r") else line for line in lines]
 
 
-def _inspect_text(text: str) -> tuple[VerifyReport, list[dict[str, Any]]]:
+def _inspect_text(
+    text: str, key: bytes | None = None
+) -> tuple[VerifyReport, list[dict[str, Any]]]:
     lines = _split_ledger_lines(text)
     errors: list[str] = []
     entries: list[dict[str, Any]] = []
     expected_prev = GENESIS_HASH
     last_hash: str | None = None
+    all_signed = True
     for index, line in enumerate(lines):
         prefix = f"seq {index}: "
         if not line.strip():
             errors.append(prefix + "empty line")
+            all_signed = False
             continue
         try:
             raw = json.loads(line)
         except json.JSONDecodeError as exc:
             errors.append(prefix + f"invalid JSON: {exc}")
+            all_signed = False
             continue
         if not isinstance(raw, dict):
             errors.append(prefix + "entry must be a JSON object")
+            all_signed = False
             continue
         entries.append(raw)
+        if "sig" not in raw:
+            all_signed = False
         stored_hash = raw.get("hash")
         if isinstance(stored_hash, str):
             last_hash = stored_hash
-        errors.extend(prefix + message for message in _check_entry(raw, index, expected_prev))
+        errors.extend(
+            prefix + message for message in _check_entry(raw, index, expected_prev, key)
+        )
         if isinstance(stored_hash, str):
             expected_prev = stored_hash
     report = VerifyReport(
-        ok=not errors, count=len(lines), errors=tuple(errors), last_hash=last_hash
+        ok=not errors,
+        count=len(lines),
+        errors=tuple(errors),
+        last_hash=last_hash,
+        signed=bool(entries) and all_signed,
+        signatures_verified=key is not None and bool(entries) and all_signed and not errors,
     )
     return report, entries
 
 
-def verify_file(path: str | Path) -> VerifyReport:
+def verify_file(path: str | Path, *, key: bytes | str | None = None) -> VerifyReport:
     """Verify a ledger file.
 
     Checks JSON parsing, the v1 schema, field types, contiguous 0-based ``seq``,
     ``prev_hash`` linkage and recomputed entry hashes. An empty file verifies
     as ok with ``count == 0``; every problem is reported as ``seq N: ...``.
+
+    When ``key`` is supplied, every entry must also carry a valid
+    ``sig = HMAC-SHA256(key, hash)`` signature; a missing signature or a
+    signature made with a different key fails verification.
     """
+    key_bytes = _normalize_key(key)
     ledger_path = Path(path)
     try:
         text = ledger_path.read_text(encoding="utf-8")
@@ -482,7 +587,7 @@ def verify_file(path: str | Path) -> VerifyReport:
             errors=(f"cannot read ledger '{ledger_path}': {exc}",),
             last_hash=None,
         )
-    return _inspect_text(text)[0]
+    return _inspect_text(text, key_bytes)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -688,7 +793,9 @@ def _render_report(
 <p>Receipts contain no raw arguments or secrets: only SHA-256 hashes and
 redacted, truncated previews. Verify this ledger with
 <code>taintgate verify &lt;ledger.jsonl&gt;</code>. Unsigned hash chains detect
-edits, deletions, duplicates and reorders, but not a full rewrite of the chain.</p>
+edits, deletions, duplicates and reorders, but not a full rewrite of the chain;
+signed ledgers carry an HMAC-SHA256 <code>sig</code> per entry, verified with
+<code>taintgate verify &lt;ledger.jsonl&gt; --key-file &lt;key&gt;</code>.</p>
 </footer>
 </main>
 </body>
@@ -700,19 +807,26 @@ def _session_from_path(ledger_path: Path) -> str:
     return ledger_path.name or "ledger"
 
 
-def export_report(ledger_path: str | Path, out_path: str | Path) -> VerifyReport:
+def export_report(
+    ledger_path: str | Path,
+    out_path: str | Path,
+    *,
+    key: bytes | str | None = None,
+) -> VerifyReport:
     """Write a self-contained HTML report for a ledger and return its report.
 
     Raises :class:`ReceiptError` when the ledger cannot be read or the report
     cannot be written. A ledger that is readable but fails verification still
     produces a report that shows the ``FAILED`` chain status and the errors.
+    When ``key`` is given the report verifies entry signatures too.
     """
+    key_bytes = _normalize_key(key)
     path = Path(ledger_path)
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         raise ReceiptError(f"cannot read ledger '{path}': {exc}") from exc
-    report, entries = _inspect_text(text)
+    report, entries = _inspect_text(text, key_bytes)
     document = _render_report(path, entries, report)
     target = Path(out_path)
     try:
@@ -732,6 +846,8 @@ __all__ = [
     "VerifyReport",
     "canonical_json",
     "export_report",
+    "hmac_sha256_hex",
+    "load_receipt_key",
     "redact_args",
     "redact_excerpt",
     "redact_text",

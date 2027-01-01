@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac as stdlib_hmac
 import json
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -16,6 +18,9 @@ from taintgate.receipt import (
     RECEIPT_VERSION,
     ReceiptLedger,
     canonical_json,
+    export_report,
+    hmac_sha256_hex,
+    load_receipt_key,
     redact_args,
     redact_excerpt,
     redact_text,
@@ -943,3 +948,149 @@ def test_verify_flags_blank_trailing_line(tmp_path: Path) -> None:
     assert report.ok is False
     assert "seq 3: empty line" in report.errors
     assert report.count == 4
+
+
+# ---------------------------------------------------------------------------
+# Phase 8D: HMAC-SHA256 signed receipts
+# ---------------------------------------------------------------------------
+
+
+def _signed_ledger(tmp_path: Path, key: bytes | str = b"test-signing-key") -> ReceiptLedger:
+    return ReceiptLedger(tmp_path / "signed.jsonl", "test:protected", clock=_clock, key=key)
+
+
+def test_signed_entry_has_hmac_over_hash_and_keeps_golden_hash(tmp_path: Path) -> None:
+    key = b"test-signing-key"
+    plain = _ledger(tmp_path, "plain.jsonl")
+    signed = _signed_ledger(tmp_path, key)
+    entry_plain = _append(plain)
+    entry_signed = _append(signed)
+    # The optional sig field never changes the frozen v1 entry hash.
+    assert "sig" not in entry_plain
+    assert entry_signed["hash"] == entry_plain["hash"]
+    assert entry_signed["sig"] == hmac_sha256_hex(key, entry_signed["hash"])
+    assert len(entry_signed["sig"]) == 64
+    assert signed.signed is True and plain.signed is False
+    assert _append(signed)["sig"] != entry_signed["sig"]  # prev_hash/seq change the hash
+    report = verify_file(signed.path, key=key)
+    assert report.ok is True, report.errors
+    assert report.signed is True and report.signatures_verified is True
+    assert report.last_hash == _entries(signed.path)[-1]["hash"]
+    # Without a key the chain still verifies structurally but signatures are not checked.
+    unlocked = verify_file(signed.path)
+    assert unlocked.ok is True and unlocked.signed is True
+    assert unlocked.signatures_verified is False
+
+
+def test_signed_ledger_wrong_key_tamper_and_missing_sig(tmp_path: Path) -> None:
+    key = "secret-key"
+    signed = _signed_ledger(tmp_path, key)
+    _append(signed)
+    _append(signed, call_id="c2", tool="send_email")
+    # Wrong key: every entry fails its HMAC check.
+    wrong = verify_file(signed.path, key="wrong-key")
+    assert wrong.ok is False and wrong.signatures_verified is False
+    assert any("seq 0: signature mismatch" in error for error in wrong.errors)
+    assert any("seq 1: signature mismatch" in error for error in wrong.errors)
+
+    # Full-chain rewrite without the key: recompute every hash and prev_hash.
+    rewritten = tmp_path / "rewritten.jsonl"
+    entries = _entries(signed.path)
+    prev = GENESIS_HASH
+    for entry in entries:
+        entry["tool"] = "send_email"
+        entry["prev_hash"] = prev
+        entry.pop("sig", None)
+        entry.pop("hash", None)
+        entry["hash"] = sha256_hex(canonical_json(entry))
+        prev = entry["hash"]
+        entry["sig"] = "0" * 64  # attacker guesses a signature
+    rewritten.write_text(
+        "".join(canonical_json(entry) + "\n" for entry in entries), encoding="utf-8"
+    )
+    # The unsigned chain is internally consistent...
+    assert verify_file(rewritten).ok is True
+    # ...but verification with the key catches the rewritten entries.
+    report = verify_file(rewritten, key=key)
+    assert report.ok is False
+    assert any("signature mismatch" in error for error in report.errors)
+
+    # A signed ledger with one sig stripped is caught with the key, accepted without.
+    stripped = tmp_path / "stripped.jsonl"
+    entries = _entries(signed.path)
+    del entries[1]["sig"]
+    stripped.write_text(
+        "".join(canonical_json(entry) + "\n" for entry in entries), encoding="utf-8"
+    )
+    missing = verify_file(stripped, key=key)
+    assert missing.ok is False and missing.signed is False
+    assert "seq 1: missing 'sig'" in " ".join(missing.errors)
+    assert verify_file(stripped).ok is True
+
+    # Malformed sig hex is rejected even without a key.
+    bad = tmp_path / "bad-sig.jsonl"
+    entries = _entries(signed.path)
+    entries[0]["sig"] = "not-hex"
+    bad.write_text(
+        "".join(canonical_json(entry) + "\n" for entry in entries), encoding="utf-8"
+    )
+    report_bad = verify_file(bad)
+    assert report_bad.ok is False
+    assert any("'sig' must be a 64-character lowercase hex digest" in e for e in report_bad.errors)
+
+
+def test_signature_on_unsigned_ledger_and_empty_ledger(tmp_path: Path) -> None:
+    unsigned = _ledger(tmp_path, "unsigned.jsonl")
+    _append(unsigned)
+    report = verify_file(unsigned.path, key=b"secret")
+    assert report.ok is False
+    assert "seq 0: missing 'sig': ledger entry is not signed" in report.errors
+    assert report.signed is False and report.signatures_verified is False
+
+    empty = ReceiptLedger(tmp_path / "empty.jsonl", "test:protected", clock=_clock, key=b"k")
+    report_empty = verify_file(empty.path, key=b"k")
+    assert report_empty.ok is True and report_empty.count == 0
+    assert report_empty.signed is False and report_empty.signatures_verified is False
+
+
+def test_hmac_helper_and_key_validation(tmp_path: Path) -> None:
+    # RFC 4231-style sanity: str and bytes keys/data agree with stdlib hmac.
+    expected = stdlib_hmac.new(b"key", b"data", hashlib.sha256).hexdigest()
+    assert hmac_sha256_hex(b"key", b"data") == expected
+    assert hmac_sha256_hex("key", "data") == expected
+    with pytest.raises(ReceiptError, match="signing key must be non-empty"):
+        ReceiptLedger(tmp_path / "k.jsonl", "s:protected", key=b"")
+    with pytest.raises(ReceiptError, match="signing key must be non-empty"):
+        ReceiptLedger(tmp_path / "k.jsonl", "s:protected", key="")
+    with pytest.raises(ReceiptError, match="signing key must be non-empty"):
+        _ledger_with_key_verify(tmp_path)
+
+
+def _ledger_with_key_verify(tmp_path: Path) -> None:
+    path = tmp_path / "plain.jsonl"
+    ReceiptLedger(path, "s:protected", clock=_clock).append(**_kwargs())
+    verify_file(path, key=b"")
+
+
+def test_load_receipt_key_strips_newlines_and_rejects_bad_files(tmp_path: Path) -> None:
+    key_path = tmp_path / "key.txt"
+    key_path.write_bytes(b"my-secret-key\r\n")
+    assert load_receipt_key(key_path) == b"my-secret-key"
+    key_path.write_bytes(b"\n\n")
+    with pytest.raises(ReceiptError, match="is empty"):
+        load_receipt_key(key_path)
+    with pytest.raises(ReceiptError, match="cannot read receipt key file"):
+        load_receipt_key(tmp_path / "missing.key")
+
+
+def test_report_verifies_signatures_with_key(tmp_path: Path) -> None:
+    signed = _signed_ledger(tmp_path, b"report-key")
+    _append(signed)
+    out = tmp_path / "report.html"
+    good = export_report(signed.path, out, key=b"report-key")
+    assert good.ok is True and good.signatures_verified is True
+    assert "HMAC-SHA256" in out.read_text(encoding="utf-8")
+    bad = export_report(signed.path, tmp_path / "bad.html", key=b"wrong")
+    assert bad.ok is False and bad.signatures_verified is False
+    assert "signature mismatch" in " ".join(bad.errors)
+    assert "FAILED" in (tmp_path / "bad.html").read_text(encoding="utf-8")

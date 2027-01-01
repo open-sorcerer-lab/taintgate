@@ -89,11 +89,25 @@ post-hoc tampering with receipt ledgers or XSS payloads in report fields.
 - Vulnerable-mode demo runs record `decision: "allow"` with reason
   `mode.vulnerable_bypass` and `approval.required=false` (D11).
 
-### Known limitations (unsigned hash chain)
-- **No signature or key:** Proves internal consistency, not authorship. An
-  attacker who can rewrite the entire file can recompute all hashes cleanly.
+### Optional signatures (`sig`, Phase 8D)
+- With `--receipt-key-file` / `ReceiptLedger(..., key=...)`, every entry also
+  carries `sig = HMAC-SHA256(key, hash)` (lowercase hex). The signature covers
+  the entry hash (so `prev_hash` and every field), and does not change the
+  entry `hash` (unsigned ledgers and golden hashes are untouched).
+- `verify --key-file` / `verify_file(path, key=...)` requires a valid `sig` on
+  every entry and checks it in constant time; a wrong key, a missing `sig`, a
+  malformed `sig`, or a full-chain rewrite without the key fails verification.
+- HMAC is **symmetric**: any verifier who holds the key can also forge entries.
+  Public-key (Ed25519) verification and external anchoring are future work.
+
+### Known limitations (hash chain)
+- **Without a signing key, no authorship:** An unsigned chain proves internal
+  consistency only; an attacker who can rewrite the entire file can recompute
+  all hashes cleanly. Signing closes full-chain rewrites when the key stays
+  secret from the attacker.
 - **Tail truncation undetectable:** Removing the last N entries leaves a valid
-  prefix chain with no external anchor to catch the missing tail.
+  prefix chain with no external anchor to catch the missing tail (even when
+  signed).
 - **Guessable `args_hash`:** SHA-256 commitment (not encryption); low-entropy
   arguments can be guessed offline.
 - **Redaction is taint- and pattern-based:** Unmatched non-canary secrets may
@@ -108,4 +122,5 @@ TaintGate v0.1.0 is **not**:
 - a compliance certification or legal audit guarantee,
 - a replacement for OS/container sandboxing, IAM, or network egress controls,
 - an ML prompt-injection detector or semantic DLP engine,
-- externally timestamped or cryptographically signed storage (see Phase 8D).
+- externally timestamped storage or public-key-signed receipts (optional HMAC
+  signing is symmetric; Ed25519 and anchoring are future work).

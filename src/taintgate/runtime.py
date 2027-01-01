@@ -445,6 +445,7 @@ class ScenarioRunner:
         clock: Clock | None = None,
         input_fn: InputFn | None = None,
         receipt_path: str | Path | None = None,
+        receipt_key: bytes | str | None = None,
         llm_provider: LlmProvider | None = None,
         user_prompt: str | None = None,
         max_llm_steps: int = DEFAULT_MAX_STEPS,
@@ -456,6 +457,7 @@ class ScenarioRunner:
         self._clock = clock
         self._input_fn = input_fn
         self._receipt_path = Path(receipt_path) if receipt_path is not None else None
+        self._receipt_key = receipt_key
         self._llm_provider = llm_provider
         self._user_prompt = user_prompt
         self._max_llm_steps = max_llm_steps
@@ -709,7 +711,9 @@ class ScenarioRunner:
         ledger: ReceiptLedger | None = None
         if self._receipt_path is not None:
             session = f"{self.scenario.name}:{self.config.mode}"
-            ledger = ReceiptLedger(self._receipt_path, session, clock=self._clock)
+            ledger = ReceiptLedger(
+                self._receipt_path, session, clock=self._clock, key=self._receipt_key
+            )
         if self.config.mode == "vulnerable":
             steps = self._run_vulnerable(world, ledger)
         else:
@@ -756,6 +760,7 @@ def run_scenario(
     input_fn: InputFn | None = None,
     receipt_path: str | Path | None = None,
     *,
+    receipt_key: bytes | str | None = None,
     agent: str = "scripted",
     model: str | None = None,
     llm_provider: LlmProvider | None = None,
@@ -783,6 +788,7 @@ def run_scenario(
         clock=clock,
         input_fn=input_fn,
         receipt_path=receipt_path,
+        receipt_key=receipt_key,
         llm_provider=llm_provider,
         user_prompt=user_prompt,
         max_llm_steps=max_llm_steps,

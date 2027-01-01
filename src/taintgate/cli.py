@@ -17,7 +17,7 @@ from taintgate.agents.llm import LlmUnavailable
 from taintgate.bench import DEFAULT_OVERHEAD_N, run_bench
 from taintgate.models import Decision, ReceiptError, ScenarioError
 from taintgate.policy import PolicyError, load_bundled_policy, load_policy
-from taintgate.receipt import export_report, verify_file
+from taintgate.receipt import export_report, load_receipt_key, verify_file
 from taintgate.runtime import ScenarioResult, load_scenario, run_scenario
 
 PROG = "taintgate"
@@ -105,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="receipt ledger path (default: receipts/<scenario>-<mode>.jsonl)",
     )
     run_parser.add_argument(
+        "--receipt-key-file",
+        metavar="<path>",
+        default=None,
+        help="sign each receipt entry with HMAC-SHA256 using the key in this file",
+    )
+    run_parser.add_argument(
         "--explain",
         action="store_true",
         help="print reason codes/details, taint sources and redacted excerpts",
@@ -115,6 +121,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     verify_parser.add_argument(
         "ledger", metavar="<ledger.jsonl>", help="path to a receipt ledger file"
+    )
+    verify_parser.add_argument(
+        "--key-file",
+        metavar="<path>",
+        default=None,
+        help="also require and verify each entry's HMAC-SHA256 signature with this key",
     )
 
     report_parser = sub.add_parser(
@@ -129,6 +141,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="<report.html>",
         required=True,
         help="path of the HTML report to write",
+    )
+    report_parser.add_argument(
+        "--key-file",
+        metavar="<path>",
+        default=None,
+        help="also verify each entry's HMAC-SHA256 signature with this key",
     )
 
     bench_parser = sub.add_parser(
@@ -284,12 +302,18 @@ def _run_scenario_command(args: argparse.Namespace) -> int:
             if args.receipt is not None
             else _default_receipt_path(scenario.name, args.mode)
         )
+        receipt_key = (
+            load_receipt_key(args.receipt_key_file)
+            if args.receipt_key_file is not None
+            else None
+        )
         result = run_scenario(
             args.scenario,
             args.mode,
             policy_path=args.policy,
             approvals=args.approvals,
             receipt_path=receipt_path,
+            receipt_key=receipt_key,
             agent=args.agent,
             model=args.model,
         )
@@ -310,11 +334,24 @@ def _run_scenario_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def _verify_command(ledger: str) -> int:
-    report = verify_file(ledger)
+def _verify_command(ledger: str, key_file: str | None = None) -> int:
+    key: bytes | None = None
+    if key_file is not None:
+        try:
+            key = load_receipt_key(key_file)
+        except ReceiptError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    report = verify_file(ledger, key=key)
     if report.ok:
         noun = "entry" if report.count == 1 else "entries"
-        print(f"chain OK: {report.count} {noun} (head {report.last_hash or '-'})")
+        if report.signatures_verified:
+            suffix = ", signed"
+        elif report.signed and key is None:
+            suffix = ", signed (signatures not checked without --key-file)"
+        else:
+            suffix = ""
+        print(f"chain OK: {report.count} {noun} (head {report.last_hash or '-'}{suffix})")
         return 0
     print(f"chain FAILED: {len(report.errors)} error(s)", file=sys.stderr)
     for error in report.errors:
@@ -322,15 +359,23 @@ def _verify_command(ledger: str) -> int:
     return 1
 
 
-def _report_command(ledger: str, output: str) -> int:
+def _report_command(ledger: str, output: str, key_file: str | None = None) -> int:
+    key: bytes | None = None
+    if key_file is not None:
+        try:
+            key = load_receipt_key(key_file)
+        except ReceiptError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     try:
-        report = export_report(ledger, output)
+        report = export_report(ledger, output, key=key)
     except (ReceiptError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
     if report.ok:
         noun = "entry" if report.count == 1 else "entries"
-        print(f"Report: {output} (chain OK, {report.count} {noun})")
+        signed = ", signed" if report.signatures_verified else ""
+        print(f"Report: {output} (chain OK, {report.count} {noun}{signed})")
         return 0
     print(f"Report: {output} (chain FAILED, {len(report.errors)} error(s))")
     for error in report.errors:
@@ -381,9 +426,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "run":
         return _run_scenario_command(args)
     if args.command == "verify":
-        return _verify_command(args.ledger)
+        return _verify_command(args.ledger, key_file=args.key_file)
     if args.command == "report":
-        return _report_command(args.ledger, args.output)
+        return _report_command(args.ledger, args.output, key_file=args.key_file)
     if args.command == "bench":
         return _bench_command(args)
     parser.print_help()
